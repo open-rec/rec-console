@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.1 — release candidate, 2026-12-26
+## 0.2.1 — 2026-12-26
 
 - Resolve default model rollback from successful activation history and display the exact scene and version before confirmation.
 - Journal model activations and reconcile interrupted writes with rank-engine on refresh. Deploy rank-engine v0.2.1 first.
