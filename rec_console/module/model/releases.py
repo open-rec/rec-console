@@ -14,6 +14,14 @@ from rec_console.config import data_directory
 from rec_console.infrastructure.release_lock import release_lock
 
 
+class ActivationRejected(RuntimeError):
+    """The runtime explicitly rejected a load before confirming activation."""
+
+
+def _identity(release):
+    return release["scene"], release["version"]
+
+
 class ModelReleaseStore:
     def __init__(self, artifact_root=None, data_root=None, rank_url=None):
         self.artifact_root = Path(
@@ -28,6 +36,11 @@ class ModelReleaseStore:
 
     def list(self, scene, target_type="item"):
         self._validate_scope(scene, target_type)
+        with release_lock(self.data_root / target_type / "release.lock"):
+            pending = self._reconcile(target_type)
+            return self._listing(scene, target_type, pending)
+
+    def _listing(self, scene, target_type, pending=None):
         releases = []
         scene_root = self.artifact_root / target_type / scene
         paths = (
@@ -45,7 +58,26 @@ class ModelReleaseStore:
             reverse=True,
         )
         current = self._read(self.data_root / target_type / "current.json")
+        if pending:
+            current = None
+        previous = None
+        if current:
+            retained = {
+                _identity(item): item for item in releases
+                if item.get("gate", {}).get("passed")
+            }
+            history = self.data_root / target_type / "history"
+            for path in sorted(history.glob("*.json"), reverse=True):
+                entry = self._read(path)
+                if not entry or entry.get("status") != "active":
+                    continue
+                key = _identity(entry)
+                if key != _identity(current) and key in retained:
+                    previous = retained[key]
+                    break
         return {
+            "pending": pending,
+            "rollback_target": previous,
             "scene": scene,
             "active_version": current.get("version") if current else None,
             "target_type": target_type,
@@ -56,30 +88,75 @@ class ModelReleaseStore:
     def publish(self, scene, version, target_type="item"):
         self._validate_scope(scene, target_type)
         with release_lock(self.data_root / target_type / "release.lock"):
-            return self._publish(scene, version, target_type)
+            intent = self._read(self.data_root / target_type / "pending.json")
+            pending = self._reconcile(target_type)
+            if intent and not pending and (scene, version) == _identity(
+                    intent):
+                listing = self._listing(scene, target_type)
+                return dict(listing, activated=listing["active"])
+            if pending and _identity(pending) != (scene, version):
+                raise RuntimeError("another activation needs reconciliation")
+            return self._publish(scene, version, target_type, pending)
 
-    def _publish(self, scene, version, target_type="item"):
+    def _publish(self, scene, version, target_type, pending=None,
+                 operation="publish"):
         manifest = self._manifest(scene, version, target_type)
         if not manifest.get("gate", {}).get("passed"):
             raise ValueError("model did not pass its evaluation gate")
-        activated = self._load(scene, manifest)
-        release = dict(manifest)
-        release.update(
-            {
-                "status": "active",
-                "activated_at": datetime.now(timezone.utc).isoformat(),
-                "runtime": activated,
-            }
+        path = self.data_root / target_type / "pending.json"
+        intent = pending or dict(
+            manifest, status="pending", target_type=target_type,
+            operation=operation,
+            activated_at=datetime.now(timezone.utc).isoformat(),
         )
-        self._write(self.data_root / target_type / "current.json", release)
-        self._write(
-            self.data_root
-            / target_type
-            / "history"
-            / (release["activated_at"].replace(":", "-") + ".json"),
-            release,
-        )
-        return dict(self.list(scene, target_type), activated=release)
+        if not pending:
+            self._write(path, intent)
+        try:
+            self._load(scene, manifest)
+        except ActivationRejected:
+            if not pending:
+                path.unlink()
+            raise
+        if self._reconcile(target_type):
+            raise RuntimeError("activation pending runtime confirmation")
+        listing = self._listing(scene, target_type)
+        return dict(listing, activated=listing["active"])
+
+    def _runtime(self, target_type):
+        url = self.rank_url + "/model/current/" + target_type
+        with urllib.request.urlopen(url, timeout=10) as response:
+            result = json.loads(response.read())
+        if result.get("status") != "success":
+            raise RuntimeError("runtime lookup failed")
+        return result.get("data")
+
+    def _reconcile(self, target_type):
+        """Retry an interrupted commit under the target lock."""
+        root = self.data_root / target_type
+        path = root / "pending.json"
+        intent = self._read(path)
+        if not intent:
+            return None
+        try:
+            runtime = self._runtime(target_type)
+            expected = "/models/releases/%s/%s/%s/%s" % (
+                target_type, intent["scene"],
+                intent["version"], intent["model"],
+            )
+            if (
+                not runtime
+                or runtime.get("target_type") != target_type
+                or runtime.get("path") != expected
+            ):
+                return intent
+            release = dict(intent, status="active", runtime=runtime)
+            filename = release["activated_at"].replace(":", "-") + ".json"
+            self._write(root / "history" / filename, release)
+            self._write(root / "current.json", release)
+            path.unlink()
+        except (OSError, RuntimeError, json.JSONDecodeError):
+            return intent
+        return None
 
     def rollback(self, scene, version=None, target_type="item"):
         self._validate_scope(scene, target_type)
@@ -87,15 +164,16 @@ class ModelReleaseStore:
             return self._rollback(scene, version, target_type)
 
     def _rollback(self, scene, version=None, target_type="item"):
-        listing = self.list(scene, target_type)
-        active = listing["active"] or {}
-        candidates = [
-            item
-            for item in listing["releases"]
-            if (item.get("scene"), item.get("version"))
-            != (active.get("scene"), active.get("version"))
-            and item.get("gate", {}).get("passed")
-        ]
+        intent = self._read(self.data_root / target_type / "pending.json")
+        if self._reconcile(target_type):
+            raise RuntimeError("activation needs reconciliation")
+        listing = self._listing(scene, target_type)
+        if (intent and intent.get("operation") == "rollback"
+                and (not version or version == intent["version"])
+                and scene in ("global", intent["scene"])):
+            return dict(listing, activated=listing["active"])
+        previous = listing["rollback_target"]
+        candidates = [previous] if previous else []
         if version:
             candidates = [
                 item
@@ -112,7 +190,8 @@ class ModelReleaseStore:
             )
         selected = candidates[0]
         return self._publish(
-            selected["scene"], selected["version"], target_type
+            selected["scene"], selected["version"], target_type,
+            operation="rollback",
         )
 
     def _manifest(self, scene, version, target_type="item"):
@@ -263,7 +342,7 @@ class ModelReleaseStore:
                 "rank-engine model activation failed: %s" % error
             ) from error
         if result.get("status") != "success":
-            raise RuntimeError(
+            raise ActivationRejected(
                 "rank-engine rejected model: %s" % result.get("message")
             )
         return result.get("data")
@@ -288,6 +367,11 @@ class ModelReleaseStore:
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temporary, path)
+            directory = os.open(path.parent, os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
         finally:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)

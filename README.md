@@ -1,6 +1,6 @@
 # OpenRec Console
 
-[Release v0.2.0](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md)
+[v0.2.1 release candidate](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md)
 
 [![CI](https://github.com/open-rec/rec-console/actions/workflows/ci.yml/badge.svg)](https://github.com/open-rec/rec-console/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
@@ -111,9 +111,15 @@ are intended only for the example environment; override the value for a shared d
 The Rank Model module can submit LR, FM, or LightGBM training through `openrec_rank_model`, then lists
 evaluated immutable releases and their model type, AUC, sample count, feature dimension, and gate
 result. The DAG only retains releases that pass the gate; publication is a separate action.
-Manual publish asks rank-engine to load the complete artifact before updating
-the console's active record; rollback uses the same atomic activation path and retains activation
-history under the console data volume.
+The console records an activation intent before requesting a load. It checks the path and
+target via `GET /model/current/{target}` before recording success. A timeout or interrupted
+write leaves a pending intent. Refresh the deployment view to reconcile it. If the model
+was never loaded, retry the same release after restoring connectivity. Other activations
+remain blocked until the pending operation is resolved.
+
+Default rollback uses the previous distinct successful activation retained for the target.
+Use scene `global` to include all training scenes. The deployment view shows the exact
+scene/version for confirmation. Use explicit deployment to select a newly trained release.
 
 New releases also expose the model-specific Feature Set, catalog version, fitted input dimension,
 and FeatureSpace SHA-256. Publish and rollback validate the sidecar checksum, declared model type,

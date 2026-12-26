@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 — release candidate, 2026-12-26
+
+- Resolve default model rollback from successful activation history and display the exact scene and version before confirmation.
+- Journal model activations and reconcile interrupted writes with rank-engine on refresh. Deploy rank-engine v0.2.1 first.
+- Expose GET /api/recall/sequence-aliases for scheduled cross-scene validation.
+
 ## 0.2.0 — 2026-10-18
 
 - Refactor control-plane modules and unify console state-directory configuration.

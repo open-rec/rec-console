@@ -6,7 +6,12 @@ from rec_console.module.model.releases import ModelReleaseStore
 
 class FakeStore(ModelReleaseStore):
     def _load(self, scene, manifest):
-        return {"path": "%s/%s" % (scene, manifest["version"]), "dim": 7}
+        self.live = {"path": "/models/releases/item/%s/%s/lr.pth" % (scene, manifest["version"]),
+                     "dim": 7, "target_type": "item"}
+        return self.live
+
+    def _runtime(self, target_type):
+        return self.live
 
 
 def artifact(root, scene, version, passed=True):
@@ -41,6 +46,9 @@ def test_publish_and_rollback_retained_model(tmp_path):
     artifact(artifacts, "home", "20260820-r001")
     artifact(artifacts, "home", "20260821-r001")
     store = FakeStore(artifacts, data)
+    store.publish("home", "20260820-r001")
+    artifact(artifacts, "home", "20260822-r001")
+    assert store.list("home")["rollback_target"] is None
     assert (
         store.publish("home", "20260821-r001")["active_version"]
         == "20260821-r001"
@@ -121,6 +129,7 @@ def test_global_rollback_distinguishes_same_version_across_scenes(tmp_path):
     artifact(tmp_path, "home", "v1")
     artifact(tmp_path, "search", "v1")
     store = FakeStore(tmp_path, tmp_path / "data")
+    store.publish("search", "v1")
     store.publish("home", "v1")
     assert store.rollback("global")["active"]["scene"] == "search"
     with pytest.raises(ValueError, match="ambiguous"):
@@ -229,3 +238,64 @@ def test_atomic_write_failure_preserves_current_and_removes_temporary(tmp_path, 
         ModelReleaseStore._write(path, {"version": "new"})
     assert json.loads(path.read_text())["version"] == "old"
     assert list(tmp_path.iterdir()) == [path]
+
+
+def test_lost_load_response_and_write_failure_recover_after_restart(tmp_path, monkeypatch):
+    import pytest
+
+    root = tmp_path / "artifacts"
+    for version in ("v1", "v2", "v3"):
+        artifact(root, "home", version)
+    store = FakeStore(root, tmp_path / "data")
+    store.publish("home", "v1")
+    original = store._write
+
+    def fail_current(path, value):
+        if path.name == "current.json":
+            raise OSError("disk full")
+        original(path, value)
+
+    monkeypatch.setattr(store, "_write", fail_current)
+    with pytest.raises(RuntimeError, match="pending"):
+        store.publish("home", "v2")
+    listing = store.list("global")
+    assert listing["active"] is None
+    assert listing["pending"]["version"] == "v2"
+    with pytest.raises(RuntimeError, match="reconciliation"):
+        store.rollback("global")
+    restarted = FakeStore(root, tmp_path / "data")
+    restarted.live = store.live
+    assert restarted.list("global")["active_version"] == "v2"
+    load = restarted._load
+
+    def lose_response(scene, manifest):
+        load(scene, manifest)
+        raise TimeoutError()
+
+    monkeypatch.setattr(restarted, "_load", lose_response)
+    with pytest.raises(TimeoutError):
+        restarted.publish("home", "v3")
+    assert restarted.list("global")["active_version"] == "v3"
+    assert restarted.list("global")["rollback_target"]["version"] == "v2"
+    assert len(list((restarted.data_root / "item/history").glob("*.json"))) == 3
+
+
+def test_retry_pending_rollback_does_not_flip_back(tmp_path, monkeypatch):
+    import pytest
+
+    for version in ("a", "b", "c"):
+        artifact(tmp_path, "home", version)
+    store = FakeStore(tmp_path, tmp_path / "data")
+    store.publish("home", "a")
+    store.publish("home", "b")
+    load = store._load
+
+    def lose_response(scene, manifest):
+        load(scene, manifest)
+        raise TimeoutError()
+
+    monkeypatch.setattr(store, "_load", lose_response)
+    with pytest.raises(TimeoutError):
+        store.rollback("global")
+    assert store.rollback("global")["active_version"] == "a"
+    assert len(list((store.data_root / "item/history").glob("*.json"))) == 3

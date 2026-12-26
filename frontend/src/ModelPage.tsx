@@ -10,7 +10,7 @@ type Feature = { id: string; name: string; entity: string; family: string; group
 type Taxon = { id: string; label: string; description?: string };
 type Catalog = { catalog_version: number; features: Feature[]; taxonomy: { families: Taxon[]; scenes: Taxon[] }; models: Record<Kind, Record<Target, Selection>>; training_models?: Record<Kind, Record<Target, Selection>> };
 type Release = { version: string; scene: string; model_type: Kind; target_type: Target; feature_selection?: Selection; feature_set?: string; input_dim?: number; training_config?: Record<string, unknown>; metrics?: { auc?: number; samples?: number }; gate?: { passed: boolean } };
-type Releases = { active_version: string | null; active: Release | null; releases: Release[] };
+type Releases = { pending: Release | null; rollback_target: Release | null; active_version: string | null; active: Release | null; releases: Release[] };
 type Runtime = { ready: boolean; model_loaded: boolean; user_model_loaded: boolean; model?: {path: string}; user_model?: {path: string} };
 type Run = { dag_run_id: string; state: string; start_date?: string; conf?: { model_type?: Kind; target_type?: Target; revision?: string } };
 
@@ -70,12 +70,13 @@ export default function ModelPage() {
     } catch (reason) { report(reason); } finally { setBusy(false); }
   }
   async function deploy(release?: Release) {
-    if (!window.confirm(release ? `确认部署 ${release.scene}/${release.version}？` : "确认回滚到另一个保留版本？")) return;
+    const selectedRelease = release ?? releases?.rollback_target;
+    if (!selectedRelease || !window.confirm(`确认${release ? "部署" : "回滚到"} ${selectedRelease.scene}/${selectedRelease.version}？`)) return;
     setBusy(true); setError(""); setMessage("");
     try {
-      const result = await request<Releases>(`/api/models/releases/${release ? "publish" : "rollback"}`, release ? { scene: release.scene, version: release.version, target_type: target } : { scene: "global", target_type: target });
+      const result = await request<Releases>(`/api/models/releases/${release ? "publish" : "rollback"}`, release ? { scene: release.scene, version: release.version, target_type: target } : { scene: selectedRelease.scene, target_version: selectedRelease.version, target_type: target });
       setMessage(`部署完成：${result.active_version}`); await load();
-    } catch (reason) { report(reason); } finally { setBusy(false); }
+    } catch (reason) { report(reason); await load(); } finally { setBusy(false); }
   }
   function copy(release: Release) {
     if (!release.feature_selection) return;
@@ -109,9 +110,9 @@ export default function ModelPage() {
       <section className="panel training-runs"><div className="panel-title"><span>最近训练任务</span><small>每 10 秒刷新</small></div>{runs.filter((run) => (run.conf?.target_type || "item") === target).map((run) => <div key={run.dag_run_id}><code>{run.dag_run_id}</code><span>{run.conf?.model_type?.toUpperCase()} · {run.conf?.revision}</span><strong>{run.state}</strong></div>)}{!runs.length && <p>暂无训练任务</p>}</section>
     </>}
     {tab === "deployment" && <>
-      <section className="graph-status"><div><span>发布记录</span><strong>{releases?.active ? `${releases.active.scene}/${releases.active_version}` : "尚无发布记录"}</strong></div><div><span>生效范围</span><strong>全局 {target === "item" ? "物品排序" : "用户排序"}</strong></div><div><span>实际运行状态</span><strong>{runtime ? (target === "item" ? runtime.model_loaded : runtime.user_model_loaded) ? runtime.ready ? "已加载 · 就绪" : "已加载 · 未就绪" : "模型未加载" : "无法获取"}</strong></div></section>
-      <section className="panel model-releases"><div className="panel-title"><span>已训练版本</span><button disabled={!releases?.active || busy} onClick={() => void deploy()}>回滚保留版本</button></div>
-      <div className="model-version-list">{releases?.releases.map((release) => { const active = (target === "item" ? runtime?.model : runtime?.user_model)?.path.includes(`/${release.scene}/${release.version}/`) || false; return <article key={`${release.scene}/${release.version}`} className={active ? "active" : ""}><div className="model-version-title"><strong>{release.scene}/{release.version}</strong><span>{release.model_type.toUpperCase()} · AUC {release.metrics?.auc?.toFixed(4) ?? "—"} · 样本 {release.metrics?.samples ?? "—"} · 维度 {release.input_dim ?? "—"}</span><button disabled={busy || active || !release.gate?.passed} onClick={() => void deploy(release)}>{active ? "当前部署" : "部署此版本"}</button></div>
+      <section className="graph-status"><div><span>发布记录</span><strong>{releases?.pending ? `待核对 ${releases.pending.scene}/${releases.pending.version}` : releases?.active ? `${releases.active.scene}/${releases.active_version}` : "尚无发布记录"}</strong></div><div><span>生效范围</span><strong>全局 {target === "item" ? "物品排序" : "用户排序"}</strong></div><div><span>实际运行状态</span><strong>{runtime ? (target === "item" ? runtime.model_loaded : runtime.user_model_loaded) ? runtime.ready ? "已加载 · 就绪" : "已加载 · 未就绪" : "模型未加载" : "无法获取"}</strong></div></section>
+      <section className="panel model-releases"><div className="panel-title"><span>已训练版本</span><button disabled={!releases?.rollback_target || busy} onClick={() => void deploy()}>{releases?.rollback_target ? `回滚到 ${releases.rollback_target.scene}/${releases.rollback_target.version}` : "暂无可回滚版本"}</button></div>
+      <div className="model-version-list">{releases?.releases.map((release) => { const active = (target === "item" ? runtime?.model : runtime?.user_model)?.path.includes(`/${release.scene}/${release.version}/`) || false; return <article key={`${release.scene}/${release.version}`} className={active ? "active" : ""}><div className="model-version-title"><strong>{release.scene}/{release.version}</strong><span>{release.model_type.toUpperCase()} · AUC {release.metrics?.auc?.toFixed(4) ?? "—"} · 样本 {release.metrics?.samples ?? "—"} · 维度 {release.input_dim ?? "—"}</span><button disabled={busy || active || !release.gate?.passed || (!!releases.pending && (release.scene !== releases.pending.scene || release.version !== releases.pending.version))} onClick={() => void deploy(release)}>{active ? "当前部署" : "部署此版本"}</button></div>
       <details><summary>查看固定特征与训练配置</summary>{release.feature_selection ? <>{featureRoles.map((role) => <p key={role}><b>{roleLabels[role]}：</b>{(release.feature_selection![role] || []).join("、")}</p>)}<button onClick={() => copy(release)}>复制特征配置并重新训练</button></> : <p>历史版本未记录可复制的特征清单，保留原编码产物。</p>}<pre>{JSON.stringify(release.training_config || {}, null, 2)}</pre></details></article>; })}{releases?.releases.length === 0 && <div className="empty">训练评估通过后，版本将在这里显示。</div>}</div></section>
     </>}
     <footer>OpenRec Console · 特征开发与验证完成后才能进入模型训练和部署</footer>
