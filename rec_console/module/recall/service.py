@@ -28,6 +28,18 @@ class RecallIndexManager:
         self.alias_suffix = alias_suffix
         self.data_root = data_directory(data_root)
 
+    def sequence_aliases(self):
+        pattern = "*-item-seq-emb-index"
+        if not self.client.indices.exists_alias(name=pattern):
+            return {}
+        indexes = self.client.indices.get_alias(name=pattern)
+        result = {}
+        for index, entry in indexes.items():
+            for alias in entry["aliases"]:
+                if alias.endswith("-item-seq-emb-index"):
+                    result.setdefault(alias, []).append(index)
+        return result
+
     def index_name(self, algorithm, business_date, revision="r001"):
         self._algorithm(algorithm)
         date_token = business_date.replace("-", "")

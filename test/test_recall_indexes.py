@@ -194,3 +194,13 @@ def test_title_vector_release_uses_global_alias_and_dense_mapping(monkeypatch):
     result = subject.activate("query-title-emb", prepared["index"], 10)
     assert result["alias"] == "query-title-emb-index"
     assert subject.list_indexes("query-title-emb")["active_indexes"] == [prepared["index"]]
+
+
+def test_sequence_aliases_report_all_targets():
+    client = Mock()
+    client.indices.get_alias.return_value = {
+        name: {"aliases": {"home-item-seq-emb-index": {}, "unrelated": {}}}
+        for name in ("a", "b")
+    }
+    assert RecallIndexManager(client).sequence_aliases() == {
+        "home-item-seq-emb-index": ["a", "b"]}

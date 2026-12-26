@@ -51,6 +51,11 @@ def switch_release(request: SwitchRequest):
     return _call("switch", request.algorithm, request.target_index)
 
 
+@router.get("/api/recall/sequence-aliases")
+def sequence_aliases():
+    return _call("sequence_aliases")
+
+
 @router.get("/api/recall/releases/{algorithm}")
 def releases(algorithm: str):
     return _call("list_indexes", algorithm)
