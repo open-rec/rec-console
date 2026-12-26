@@ -4,7 +4,9 @@
 
 - Resolve default model rollback from successful activation history and display the exact scene and version before confirmation.
 - Journal model activations and reconcile interrupted writes with rank-engine on refresh. Deploy rank-engine v0.2.1 first.
-- Expose GET /api/recall/sequence-aliases for scheduled cross-scene validation.
+- Expose `GET /api/recall/sequence-aliases` for scheduled cross-scene validation.
+- Update FastAPI and Starlette, and refresh the Vite and source-map-js build dependencies.
+  Rebuild the console image to pick up both the Python dependencies and frontend assets.
 
 ## 0.2.0 — 2026-10-18
 
