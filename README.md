@@ -1,30 +1,31 @@
 # OpenRec Console
 
-[v0.2.1 release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md)
-
 [![CI](https://github.com/open-rec/rec-console/actions/workflows/ci.yml/badge.svg)](https://github.com/open-rec/rec-console/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-20-5FA04E?logo=nodedotjs&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/backend-FastAPI-009688?logo=fastapi&logoColor=white)
 ![React](https://img.shields.io/badge/frontend-React-61DAFB?logo=react&logoColor=black)
 
-The console remains Python/React; the JDK 21 migration applies to its Java services and clients,
-not this application. Docker builds the frontend with Node 20; frontend CI uses Node 22.
+Inspect recommendations, look up users and items, and edit the serving graph in the
+OpenRec console. Cluster mode also lets you schedule Airflow jobs, explore analytics,
+publish retrieval indexes and roll back ranking models.
 
-Management and control plane for OpenRec. The first module owns the lifecycle of versioned recall
-indexes: staging-index creation, document-count validation, atomic active-alias switching, retention,
-version listing, explicit switching, and emergency rollback. Online rec-server instances only read
-the active alias. A React and TypeScript control interface is served from `/`; its navigation is
-structured for recommendation DAG, monitoring, Airflow automation, and rank-model modules.
+[OpenRec quick start](https://github.com/open-rec/openrec#quick-start) · [Configuration](#configuration) · [Development](#development-and-test) · [v0.2.1 release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md) · [Ask a question](https://github.com/open-rec/openrec/discussions/categories/q-a)
 
-> The console can publish serving graphs, recall indexes, workflow configuration, and rank models.
+> The console can change live serving behavior and has no built-in user authentication.
+> Keep port `8095` on a trusted network and replace the example `SERVING_GRAPH_TOKEN`
+> before using a shared environment.
 
-Recall releases include separate item/user BM25 search indexes. The console creates a `text` mapping with
-BM25 similarity and atomically moves the `openrec-recall-item-search-active` / `openrec-recall-user-search-active` alias when a release is
-activated.
-> Authentication is not implemented yet. The example publishes port 8095 for local evaluation;
-> restrict it to a trusted network and replace the example `SERVING_GRAPH_TOKEN` in shared
-> environments.
+![OpenRec serving graph editor](https://raw.githubusercontent.com/open-rec/.github/master/profile/images/ab_console.png)
+
+The FastAPI backend serves the React and TypeScript interface at `/`. Docker builds the
+frontend with Node.js 20 and frontend CI uses Node.js 22.
+
+For recall releases, the console creates staging indexes, validates document counts and
+switches the active aliases atomically. It retains previous versions for rollback.
+[rec-server](https://github.com/open-rec/rec-server) reads the active aliases. Item and user
+search have separate BM25 indexes with a `text` mapping and the aliases
+`openrec-recall-item-search-active` and `openrec-recall-user-search-active`.
 
 The Serving Graph module reads the currently active graph from `rec-server`, renders its node and
 edge topology, and edits each node's enable flag, timeout, and typed `content` JSON independently.
