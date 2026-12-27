@@ -266,6 +266,12 @@ function ServingGraphPage() {
     try {
       const parsed = JSON.parse(content) as Record<string, unknown>;
       const next: Record<string, unknown> = {...parsed, operationName};
+      if (operationName === "BalancedDiversityOperationRule") {
+        Object.assign(next, {diversityDimensions: ["category"], windowSize: 10, repeatK: 2,
+          diversifySlots: 2, diversifyPoolSize: 1000});
+      } else if (parsed.operationName === "BalancedDiversityOperationRule") {
+        Object.assign(next, {diversifySlots: 0, diversifyPoolSize: 40});
+      }
       if (operationName === "SlidingWindowDiversityOperationRule") next.channelRatios = {};
       if (operationName === "WeightedChannelOperationRule") next.diversityDimensions = [];
       setContent(JSON.stringify(next, null, 2));
@@ -347,7 +353,7 @@ function ServingGraphPage() {
       </div></div>}</div></div>
       <div className="panel node-editor"><div className="panel-title"><span>节点配置</span><small>{selected || "未选择"}</small></div>{node ? <div className="editor-form">
         <label>节点类<input value={node.clazz} readOnly /></label><label>配置类<input value={node.configClazz || "—"} readOnly /></label>
-        {selected === "operation" && <div className="operation-presets"><span>内置策略</span><button onClick={() => selectOperationRule("SlidingWindowDiversityOperationRule")}>滑窗多样性</button><button onClick={() => selectOperationRule("WeightedChannelOperationRule")}>按通道比例分流</button><small><code>diversityDimensions</code> 和 <code>channelRatios</code> 是参数；<code>operationName</code> 必须填写规则类名。</small></div>}
+        {selected === "operation" && <div className="operation-presets"><span>内置策略</span><button onClick={() => selectOperationRule("BalancedDiversityOperationRule")}>排序优先与尾部探索</button><button onClick={() => selectOperationRule("SlidingWindowDiversityOperationRule")}>滑窗多样性</button><button onClick={() => selectOperationRule("WeightedChannelOperationRule")}>按通道比例分流</button><small><code>diversityDimensions</code> 和 <code>channelRatios</code> 是参数；<code>operationName</code> 必须填写规则类名。</small></div>}
         <div className="editor-inline"><label className="switch-label"><input type="checkbox" checked={node.open} onChange={(event) => updateNode({open: event.target.checked})}/>启用节点</label><label>超时（ms）<input type="number" min="1" value={node.timeout} onChange={(event) => updateNode({timeout: Number(event.target.value)})}/></label></div>
         <label>content JSON<textarea spellCheck={false} value={content} onChange={(event) => setContent(event.target.value)} /></label>
         <button onClick={applyContent}>应用到草稿</button></div> : <div className="empty">请选择节点</div>}</div></section>

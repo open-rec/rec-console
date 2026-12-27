@@ -323,3 +323,13 @@ use the same control-plane APIs as other recall tables. `EMBEDDING_MODEL` and
 The daily item DAG excludes `query_title_emb` by default to avoid GPU/vLLM dependencies
 in CI. GPU deployments can explicitly add it; existing published configs
 must add it explicitly. The release UI also lists all three user-similarity tables.
+
+### Item graph diversity
+
+The operation preset **排序优先与尾部探索** stages
+`BalancedDiversityOperationRule` with a ten-card category window, a soft
+limit of two repeats per category, and two exploratory tail slots from up
+to 1,000 ranked candidates. Adjust the JSON and review the whole graph before
+publishing. The preset only changes the operation node. Ranking artifacts and
+recall budgets have their own controls. Use a rec-server build that registers
+this rule.
