@@ -1,13 +1,10 @@
-# rec-console v0.2.1
+# rec-console v0.2.2
 
-Released on 2026-12-26 as part of the OpenRec v0.2.1 source distribution.
+Part of the OpenRec v0.2.2 source distribution.
 
-- Resolve default model rollback from successful activation history and display the exact scene and version before confirmation.
-- Journal model activations and reconcile interrupted writes with rank-engine on refresh. Deploy rank-engine v0.2.1 first.
-- Expose `GET /api/recall/sequence-aliases` for scheduled cross-scene validation.
-- Update FastAPI and Starlette, and refresh the Vite and source-map-js build dependencies.
-  Rebuild the console image to pick up both the Python dependencies and frontend assets.
+- Align the console API and frontend package versions with the distribution. The graph editor, activation history and rollback APIs remain compatible with v0.2.1.
+- Use the distribution's platform wrapper to provision the application dashboard and monitoring targets. Rebuild the console image with the matching service versions.
 
-Use the commits in the [OpenRec v0.2.1 manifest](https://github.com/open-rec/openrec/blob/v0.2.1/release/openrec.json).
-To roll back, restore the compatible v0.2.0 component set and its saved state.
-See the [changelog](https://github.com/open-rec/rec-console/blob/v0.2.1/CHANGELOG.md).
+Use the [pinned component set](https://github.com/open-rec/openrec/blob/v0.2.2/release/openrec.json)
+and the [upgrade and rollback guide](https://github.com/open-rec/openrec/blob/v0.2.2/RELEASE_NOTES.md).
+See the [changelog](https://github.com/open-rec/rec-console/blob/v0.2.2/CHANGELOG.md).

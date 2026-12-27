@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2 — 2026-12-27
+
+- Align the console API and frontend package versions with the distribution. The graph editor, activation history and rollback APIs remain compatible with v0.2.1.
+- Use the distribution's platform wrapper to provision the application dashboard and monitoring targets. Rebuild the console image with the matching service versions.
+
 ## 0.2.1 — 2026-12-26
 
 - Resolve default model rollback from successful activation history and display the exact scene and version before confirmation.

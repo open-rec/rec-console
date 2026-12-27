@@ -10,7 +10,7 @@ Inspect recommendations, look up users and items, and edit the serving graph in 
 OpenRec console. Cluster mode also lets you schedule Airflow jobs, explore analytics,
 publish retrieval indexes and roll back ranking models.
 
-[OpenRec quick start](https://github.com/open-rec/openrec#quick-start) · [Configuration](#configuration) · [Development](#development-and-test) · [v0.2.1 release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md) · [Ask a question](https://github.com/open-rec/openrec/discussions/categories/q-a)
+[OpenRec quick start](https://github.com/open-rec/openrec#quick-start) · [Configuration](#configuration) · [Development](#development-and-test) · [v0.2.2 release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md) · [Ask a question](https://github.com/open-rec/openrec/discussions/categories/q-a)
 
 > The console can change live serving behavior and has no built-in user authentication.
 > Keep port `8095` on a trusted network and replace the example `SERVING_GRAPH_TOKEN`
