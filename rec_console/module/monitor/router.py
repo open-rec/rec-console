@@ -5,6 +5,7 @@ import urllib.error
 import urllib.request
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
 from rec_console.config import console_config
@@ -61,6 +62,12 @@ async def grafana_proxy(path: str, request: Request):
             ),
         },
     )
+    # Both DNS resolution and reading the response can block. Keep the
+    # console's event loop available even when Grafana is unreachable.
+    return await run_in_threadpool(_fetch_grafana, upstream)
+
+
+def _fetch_grafana(upstream):
     try:
         with urllib.request.urlopen(upstream, timeout=30) as result:
             headers = {
@@ -78,6 +85,10 @@ async def grafana_proxy(path: str, request: Request):
             status_code=error.code,
             media_type=error.headers.get_content_type(),
         )
+    except TimeoutError as error:
+        raise HTTPException(
+            status_code=504, detail="Grafana timed out"
+        ) from error
     except urllib.error.URLError as error:
         raise HTTPException(
             status_code=502, detail="Grafana is unavailable: %s" % error

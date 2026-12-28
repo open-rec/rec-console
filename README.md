@@ -10,7 +10,7 @@ Inspect recommendations, look up users and items, and edit the serving graph in 
 OpenRec console. Cluster mode also lets you schedule Airflow jobs, explore analytics,
 publish retrieval indexes and roll back ranking models.
 
-[OpenRec quick start](https://github.com/open-rec/openrec#quick-start) · [Configuration](#configuration) · [Development](#development-and-test) · [v0.2.2 release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md) · [Ask a question](https://github.com/open-rec/openrec/discussions/categories/q-a)
+[OpenRec quick start](https://github.com/open-rec/openrec#quick-start) · [Configuration](#configuration) · [Development](#development-and-test) · [v0.2.3 release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md) · [Ask a question](https://github.com/open-rec/openrec/discussions/categories/q-a)
 
 > The console can change live serving behavior and has no built-in user authentication.
 > Keep port `8095` on a trusted network and replace the example `SERVING_GRAPH_TOKEN`
@@ -26,6 +26,13 @@ switches the active aliases atomically. It retains previous versions for rollbac
 [rec-server](https://github.com/open-rec/rec-server) reads the active aliases. Item and user
 search have separate BM25 indexes with a `text` mapping and the aliases
 `openrec-recall-item-search-active` and `openrec-recall-user-search-active`.
+
+In Cluster mode, select Hot or New in **召回索引** and enter a scene for an
+online preview. The console calls the protected rec-server reader with its
+server-side token. The browser receives ordered candidates without triggering
+ranking or exposure. New includes live changes from data-processor. Published
+document counts describe only the offline snapshot. The live index never
+appears as a release or rollback target.
 
 The Serving Graph module reads the currently active graph from `rec-server`, renders its node and
 edge topology, and edits each node's enable flag, timeout, and typed `content` JSON independently.
@@ -44,6 +51,7 @@ POST /api/recall/releases/activate
 POST /api/recall/releases/rollback
 POST /api/recall/releases/switch
 GET  /api/recall/releases/{algorithm}
+GET  /api/recall/preview/{hot|new}?scene=scene_0&size=10
 
 GET   /api/airflow/dags
 PATCH /api/airflow/dags/{dag_id}

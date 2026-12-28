@@ -42,6 +42,25 @@ def manager(indexes=None, active=None, published=None):
     return RecallIndexManager(client)
 
 
+def test_new_live_projection_is_excluded_from_offline_releases():
+    index = "openrec-recall-new-20260820-r001"
+    subject = manager([index, "openrec-recall-new-live"], [index], [index])
+    assert subject.list_indexes("new")["indexes"] == [index]
+    subject.client.count.assert_called_once_with(index=index)
+    with pytest.raises(ValueError):
+        subject.switch("new", "openrec-recall-new-live")
+    with pytest.raises(ValueError):
+        subject.rollback("new", "openrec-recall-new-live")
+    subject.client.indices.update_aliases.assert_not_called()
+    subject.client.indices.add_block.assert_not_called()
+    subject.client.indices.delete.assert_not_called()
+
+
+def test_new_mapping_supports_expiry_between_daily_releases():
+    fields = RecallIndexManager._mapping("new")["properties"]
+    assert fields["expire_time"] == fields["publish_time"] == {"type": "long"}
+
+
 def test_prepare_creates_staging_index_without_touching_alias():
     subject = manager()
     result = subject.prepare("content-i2i", "2026-08-20", "r002")

@@ -5,7 +5,7 @@ import os
 import re
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 from rec_console.config import data_directory
@@ -26,6 +26,11 @@ class RecServerClient:
     def current(self, experiment=None):
         suffix = "?experiment=" + experiment if experiment else ""
         return self._request("GET", "/internal/serving-graph" + suffix)
+
+    def preview_recall(self, channel, scene, size):
+        query = urlencode({"scene": scene, "size": size})
+        path = f"/internal/serving-graph/recall/{channel}?{query}"
+        return self._request("GET", path)
 
     def activate(self, graph, version, experiment="default"):
         return self._request(

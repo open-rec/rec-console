@@ -221,8 +221,9 @@ class RecallIndexManager:
     def _published(self, algorithm):
         indexes = self._alias_indexes(
             self.alias_name(algorithm) + "-published")
+        dated = self._release_pattern(algorithm)
         return sorted(
-            indexes,
+            filter(dated.fullmatch, indexes),
             key=lambda index: (
                 self._release_metadata(index).get(
                     "activated_at",
@@ -254,23 +255,25 @@ class RecallIndexManager:
     def _indexes(self, algorithm):
         self._algorithm(algorithm)
         pattern = "%s-%s-*" % (self.prefix, algorithm)
-        return sorted(self.client.indices.get(
+        indexes = self.client.indices.get(
             index=pattern, allow_no_indices=True, ignore_unavailable=True
-        ).keys(), reverse=True)
+        )
+        # Only dated releases belong in the console. Exclude live projections.
+        dated = self._release_pattern(algorithm)
+        return sorted(filter(dated.fullmatch, indexes), reverse=True)
 
     def _alias_indexes(self, alias):
         if not self.client.indices.exists_alias(name=alias):
             return []
         return list(self.client.indices.get_alias(name=alias).keys())
 
-    def _validate_index(self, algorithm, index):
+    def _release_pattern(self, algorithm):
         self._algorithm(algorithm)
-        if not re.match(
-                r"^%s-%s-\d{8}-r\d{3,}$" %
-                (re.escape(
-                    self.prefix),
-                    re.escape(algorithm)),
-                index or ""):
+        base = re.escape(f"{self.prefix}-{algorithm}")
+        return re.compile(base + r"-\d{8}-r\d{3,}")
+
+    def _validate_index(self, algorithm, index):
+        if not self._release_pattern(algorithm).fullmatch(index or ""):
             raise ValueError("invalid %s recall index: %s" %
                              (algorithm, index))
 
@@ -315,6 +318,7 @@ class RecallIndexManager:
             properties["item"] = {"type": "keyword"}
             if algorithm == "new":
                 properties["publish_time"] = {"type": "long"}
+                properties["expire_time"] = {"type": "long"}
         return {"properties": properties}
 
 

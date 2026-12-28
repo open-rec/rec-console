@@ -1,10 +1,10 @@
-# rec-console v0.2.2
+# rec-console v0.2.3
 
-Part of the OpenRec v0.2.2 source distribution.
+Part of the OpenRec v0.2.3 source distribution.
 
-- Align the console API and frontend package versions with the distribution. The graph editor, activation history and rollback APIs remain compatible with v0.2.1.
-- Use the distribution's platform wrapper to provision the application dashboard and monitoring targets. Rebuild the console image with the matching service versions.
+- The Grafana proxy runs blocking network calls in a worker thread. The console remains responsive while the dashboard loads.
+- Preview the Hot and New boards by scene from the recall index page. The preview uses the authenticated serving reader and leaves exposure history unchanged.
+- Keep the live New index out of the release inventory and rollback targets. A published document count describes the offline snapshot. A Cluster preview also includes eligible live items.
+- Deploy with the matching rec-server and configure the same serving graph token on both services. Keep that token on the server.
 
-Use the [pinned component set](https://github.com/open-rec/openrec/blob/v0.2.2/release/openrec.json)
-and the [upgrade and rollback guide](https://github.com/open-rec/openrec/blob/v0.2.2/RELEASE_NOTES.md).
-See the [changelog](https://github.com/open-rec/rec-console/blob/v0.2.2/CHANGELOG.md).
+See the [component guide](README.md) for setup and configuration.

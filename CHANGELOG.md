@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3 — 2026-12-28
+
+- Move Grafana network requests and response reads off the event loop so a slow dashboard leaves other console routes responsive.
+- Preview the Hot and New boards by scene from the recall index page. The preview uses the authenticated serving reader and leaves exposure history unchanged.
+- Keep the live New index out of the release inventory and rollback targets. A published document count describes the offline snapshot. A Cluster preview also includes eligible live items.
+- Deploy with the matching rec-server and configure the same serving graph token on both services. Keep that token on the server.
+
 ## 0.2.2 — 2026-12-27
 
 - Align the console API and frontend package versions with the distribution. The graph editor, activation history and rollback APIs remain compatible with v0.2.1.

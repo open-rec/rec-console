@@ -574,6 +574,46 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json();
 }
 
+function RecallPreview({ channel }: { channel: "hot" | "new" }) {
+  const [scene, setScene] = useState("scene_0");
+  const [items, setItems] = useState<{ id: string; score: number }[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function preview(event: React.FormEvent) {
+    event.preventDefault();
+    if (!scene.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    setItems(null);
+    try {
+      const query = new URLSearchParams({ scene: scene.trim(), size: "10" });
+      setItems(await api<{ id: string; score: number }[]>(`/api/recall/preview/${channel}?${query}`));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "在线预览失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="panel recall-preview">
+    <div className="panel-title"><span>{labels[channel]} · 在线预览</span><b>TOP 10</b></div>
+    <form onSubmit={preview}>
+      <label>场景<input value={scene} required maxLength={256} disabled={busy}
+        onChange={event => { setScene(event.target.value); setItems(null); setError(""); }} /></label>
+      <button className="refresh" disabled={busy || !scene.trim()}>{busy ? "查询中…" : "查询榜单"}</button>
+      <span>{channel === "new" ? "已发布索引与实时变更合并，按发布时间排序" : "按已发布索引中的热度排序"}，不记录曝光。</span>
+    </form>
+    {error && <p role="alert" className="notice error">{error}</p>}
+    {items && (items.length ? <table>
+      <thead><tr><th>排名</th><th>物品 ID</th><th>召回分数</th></tr></thead>
+      <tbody>{items.map((row, i) => <tr key={row.id}>
+        <td>{i + 1}</td><td>{row.id}</td><td>{row.score.toPrecision(6)}</td>
+      </tr>)}</tbody>
+    </table> : <div className="empty">这个场景暂无可见候选</div>)}
+  </section>;
+}
+
 function shortDate(index: string) {
   const match = index.match(/-(\d{4})(\d{2})(\d{2})-(r\d+)$/);
   return match ? `${match[1]}-${match[2]}-${match[3]} · ${match[4]}` : index;
@@ -674,7 +714,7 @@ function App() {
         </header>
 
         <section className="metrics">
-          <article><span>召回通道</span><strong>3</strong><small>HOT · NEW · I2I</small></article>
+          <article><span>召回通道</span><strong>{algorithms.length}</strong><small>物品及用户召回</small></article>
           <article><span>已加载索引</span><strong>{loading ? "—" : totalIndexes}</strong><small>跨全部召回通道</small></article>
           <article><span>版本保留策略</span><strong>2</strong><small>在线版本 + 回滚版本</small></article>
         </section>
@@ -721,6 +761,8 @@ function App() {
           {active && <div className="alias"><span>ACTIVE ALIAS</span><code>openrec-recall-{selected}-active</code>
             <b>→</b><code>{active.index}</code></div>}
         </section>
+        {!loading && active && (selected === "new" || selected === "hot") &&
+          <RecallPreview key={active.index} channel={selected} />}
         <footer>OpenRec Console · Internal control plane · 操作将直接影响在线召回流量</footer>
       </main>}
     </div>

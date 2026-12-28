@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -9,9 +10,10 @@ import pytest
 from rec_console.main import app
 from rec_console.module.entities import router as entities
 from rec_console.module.monitor import router as monitor
+from rec_console.module.serving.service import RecServerClient, RecServerError
 
 
-def get(path):
+def get(path, query=b""):
     async def request():
         messages = []
         received = False
@@ -30,7 +32,7 @@ def get(path):
             {
                 "type": "http", "asgi": {"version": "3.0"},
                 "http_version": "1.1", "method": "GET", "scheme": "http",
-                "path": path, "raw_path": path.encode(), "query_string": b"",
+                "path": path, "raw_path": path.encode(), "query_string": query,
                 "root_path": "", "headers": [],
                 "server": ("test", 80), "client": ("test", 1234),
             },
@@ -44,6 +46,18 @@ def get(path):
     return asyncio.run(asyncio.wait_for(request(), timeout=5))
 
 
+def test_grafana_timeout_does_not_block_the_event_loop(monkeypatch):
+    loop_thread = threading.get_ident()
+
+    def slow_grafana(request, timeout):
+        assert threading.get_ident() != loop_thread
+        assert request.full_url.endswith("/grafana/api/search?limit=1")
+        raise TimeoutError()
+
+    monkeypatch.setattr(monitor.urllib.request, "urlopen", slow_grafana)
+    assert get("/grafana/api/search", b"limit=1") == (504, {"detail": "Grafana timed out"})
+
+
 @pytest.mark.parametrize("mode", ["standalone", "cluster"])
 def test_config_route_exposes_current_mode(monkeypatch, mode):
     monkeypatch.setenv("OPENREC_MODE", mode)
@@ -54,6 +68,7 @@ def test_config_route_exposes_current_mode(monkeypatch, mode):
 
 
 @pytest.mark.parametrize("path", [
+    "/api/recall/preview/new",
     "/api/recall/releases/hot", "/api/models/features",
     "/api/dag-configs/openrec_daily_recall", "/api/airflow/dags",
     "/api/analytics/business",
@@ -63,6 +78,34 @@ def test_standalone_blocks_cluster_routes_before_dependencies(monkeypatch, path)
     status, body = get(path)
     assert status == 404
     assert body == {"detail": "feature is only supported in cluster mode"}
+
+
+@pytest.mark.parametrize("channel", ["new", "hot"])
+def test_preview_uses_serving_reader_and_encodes_scene(monkeypatch, channel):
+    monkeypatch.setenv("OPENREC_MODE", "cluster")
+    result = [{"id": "first", "score": 0.9}, {"id": "second", "score": 0.7}]
+
+    def request(self, method, path):
+        assert method == "GET"
+        assert path == f"/internal/serving-graph/recall/{channel}?scene=a%26b&size=2"
+        return result
+
+    monkeypatch.setattr(RecServerClient, "_request", request)
+    assert get("/api/recall/preview/" + channel, b"scene=a%26b&size=2") == (200, result)
+
+
+def test_preview_rejects_invalid_input_and_propagates_unavailability(monkeypatch):
+    monkeypatch.setenv("OPENREC_MODE", "cluster")
+
+    def unavailable(*args):
+        raise RecServerError("unavailable")
+
+    monkeypatch.setattr(RecServerClient, "preview_recall", unavailable)
+    path = "/api/recall/preview/"
+    assert get(path + "other", b"scene=a")[0] == 422
+    for query in (b"", b"scene=+", b"scene=a&size=0", b"scene=a&size=101"):
+        assert get(path + "new", query)[0] == 422
+    assert get(path + "new", b"scene=a") == (502, {"detail": "unavailable"})
 
 
 @pytest.mark.parametrize("mode", ["standalone", "cluster"])

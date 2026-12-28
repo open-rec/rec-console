@@ -1,6 +1,8 @@
 """HTTP routes for the recall module."""
 
-from fastapi import APIRouter, HTTPException
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Query
 
 from rec_console.module.recall.schemas import (
     ActivateRequest,
@@ -9,6 +11,7 @@ from rec_console.module.recall.schemas import (
     SwitchRequest,
 )
 from rec_console.module.recall.service import create_manager
+from rec_console.module.serving.service import RecServerClient, RecServerError
 
 router = APIRouter()
 
@@ -59,3 +62,16 @@ def sequence_aliases():
 @router.get("/api/recall/releases/{algorithm}")
 def releases(algorithm: str):
     return _call("list_indexes", algorithm)
+
+
+@router.get("/api/recall/preview/{channel}")
+def preview(
+    channel: Literal["hot", "new"],
+    scene: str = Query(min_length=1, max_length=256, pattern=r"\S"),
+    size: int = Query(10, ge=1, le=100),
+):
+    """Read online candidates without ranking or recording exposure."""
+    try:
+        return RecServerClient().preview_recall(channel, scene, size)
+    except RecServerError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error

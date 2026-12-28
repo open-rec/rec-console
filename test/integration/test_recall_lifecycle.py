@@ -10,7 +10,8 @@ from rec_console.module.recall.service import RecallIndexManager
 
 
 @pytest.mark.skipif(not os.getenv("OPENREC_TEST_ES_URL"), reason="requires Elasticsearch")
-def test_publication_rollback_and_retention_with_real_elasticsearch(tmp_path):
+@pytest.mark.parametrize("algorithm", ["hot", "new"])
+def test_publication_rollback_and_retention_with_real_elasticsearch(tmp_path, algorithm):
     client = Elasticsearch(
         os.environ["OPENREC_TEST_ES_URL"],
         basic_auth=(os.getenv("OPENREC_TEST_ES_USER", "elastic"),
@@ -22,31 +23,40 @@ def test_publication_rollback_and_retention_with_real_elasticsearch(tmp_path):
     created = []
 
     def prepare(day, write=True):
-        index = manager.prepare("hot", "2026-09-%02d" % day)["index"]
+        index = manager.prepare(algorithm, "2026-09-%02d" % day)["index"]
         created.append(index)
         if write:
             client.index(index=index, id="one", document={"scene": "test", "item": "1", "score": 1.0})
         return index
 
     try:
+        if algorithm == "new":
+            live = f"{prefix}-new-live"
+            client.indices.create(index=live)
+            created.append(live)
+            client.index(index=live, id="one", document={"item": "1", "enabled": False})
         first = prepare(19)
-        manager.activate("hot", first, 1)
+        manager.activate(algorithm, first, 1)
         second = prepare(20)
-        manager.activate("hot", second, 1)
+        manager.activate(algorithm, second, 1)
         staging = prepare(21, write=False)
-        assert manager.rollback("hot")["index"] == first
+        assert manager.rollback(algorithm)["index"] == first
         with pytest.raises(ValueError, match="not retained"):
-            manager.switch("hot", staging)
-        assert manager.prepare("hot", "2026-09-20")["writable"] is False
+            manager.switch(algorithm, staging)
+        assert manager.prepare(algorithm, "2026-09-20")["writable"] is False
         with pytest.raises(ApiError) as error:
             client.index(index=second, id="two", document={"item": "2"})
         assert error.value.status_code == 403
         newest = prepare(22)
-        manager.activate("hot", newest, 1)
+        manager.activate(algorithm, newest, 1)
         assert client.indices.exists(index=first)
         assert client.indices.exists(index=staging)
         assert not client.indices.exists(index=second)
-        assert manager.rollback("hot")["index"] == first
+        assert manager.rollback(algorithm)["index"] == first
+        if algorithm == "new":
+            assert live not in manager.list_indexes(algorithm)["indexes"]
+            assert client.get(index=live, id="one")["_source"]["enabled"] is False
+            client.index(index=live, id="two", document={"item": "2", "enabled": True})
     finally:
         for index in created:
             client.indices.delete(index=index, ignore_unavailable=True)
