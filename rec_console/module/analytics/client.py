@@ -56,3 +56,18 @@ class AnalyticsClient:
                     "analytics runner returned an invalid result")
             self._cache[key] = (time.monotonic(), analytics)
             return dict(analytics, cached=False)
+
+    def experiment(self, date_from, date_to, ab_id, revision):
+        result = request_json(
+            self.runner_url + "/jobs/analytics", method="POST",
+            service="experiment report", timeout=Timeout.SPARK_ANALYTICS,
+            payload=dict(date_from=date_from, date_to=date_to,
+                         ab_id=ab_id, revision=revision),
+            error_type=AnalyticsError,
+        )
+        report = result.get("analytics") or {}
+        if (result.get("status") != "success" or report.get("ab_id") != ab_id
+                or report.get("revision") != revision
+                or set(report.get("groups", {})) != {"A", "B"}):
+            raise AnalyticsError("unexpected experiment report")
+        return report["groups"]

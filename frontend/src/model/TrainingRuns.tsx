@@ -9,11 +9,19 @@ export function TrainingRuns({ runs, target }: { runs: Run[]; target: Target }) 
       </div>
       {visible.map((run) => (
         <div key={run.dag_run_id}>
-          <code>{run.dag_run_id}</code>
+          <div className="training-identity">
+            <code>{run.dag_run_id}</code>
+            <small>
+              {run.start_date ? new Date(run.start_date).toLocaleString() : "等待启动"}
+              {run.duration != null && ` · 用时 §{run.duration.toFixed(1)} 秒`}
+            </small>
+          </div>
           <span>
-            {run.conf?.model_type?.toUpperCase()} · {run.conf?.revision}
+            {[run.conf?.scene, run.conf?.model_type?.toUpperCase(), run.conf?.revision]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
-          <strong>{run.state}</strong>
+          <strong className={run.state === "failed" ? "issue" : ""}>{run.state}</strong>
         </div>
       ))}
       {!visible.length && <p>暂无训练任务</p>}

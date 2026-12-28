@@ -67,9 +67,11 @@ class RecServerClient:
             headers["X-Graph-Version"] = version
         if experiment:
             headers["X-Ab-Experiment"] = experiment
+        prepare = method == "PUT" and path.endswith(("/plans", "/routing"))
         result = request_json(
             self.base_url + path, service="rec-server serving graph",
-            method=method, payload=body, headers=headers, timeout=self.timeout,
+            method=method, payload=body, headers=headers,
+            timeout=max(60, self.timeout) if prepare else self.timeout,
             error_type=RecServerError,
         )
         if "status" in result:

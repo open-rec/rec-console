@@ -129,8 +129,7 @@ class RecallIndexManager:
         indexes = self._published(algorithm)
         alias = self.alias_name(algorithm)
         active = self._alias_indexes(alias)
-        candidates = [index for index in indexes if index not in active]
-        target = target_index or (candidates[0] if candidates else None)
+        target = target_index or self._rollback_target(indexes, active)
         if target not in indexes:
             raise ValueError("rollback target is not retained: %s" % target)
         self._validate_release(target)
@@ -160,20 +159,30 @@ class RecallIndexManager:
 
     def list_indexes(self, algorithm):
         indexes = self._indexes(algorithm)
-        active = self._alias_indexes(self.alias_name(algorithm))
-        published = self._published(algorithm)
+        alias = self.alias_name(algorithm)
+        active = self._alias_indexes(alias)
+        published = self._publications(algorithm)
         releases = [
             {
                 "index": index,
                 "active": index in active,
                 "published": index in published,
+                "activated_at": published.get(index, {}).get("activated_at"),
+                "expected_documents": published.get(index, {}).get(
+                    "expected_documents"),
                 "documents": self.client.count(
                     index=index)["count"]} for index in indexes]
         return {
             "algorithm": algorithm,
+            "alias": alias,
+            "rollback_target": self._rollback_target(published, active),
             "active_indexes": active,
             "indexes": indexes,
             "releases": releases}
+
+    @staticmethod
+    def _rollback_target(indexes, active):
+        return next((i for i in indexes if i not in active), None)
 
     def _switch_alias(self, alias, index):
         old_indexes = self._alias_indexes(alias)
@@ -218,17 +227,19 @@ class RecallIndexManager:
         return dict(mapping.get("_meta", {}).get("openrec_release", {}))
 
     def _published(self, algorithm):
+        return list(self._publications(algorithm))
+
+    def _publications(self, algorithm):
+        """Return retained releases, most recently activated first."""
         indexes = self._alias_indexes(
             self.alias_name(algorithm) + "-published")
         dated = self._release_pattern(algorithm)
-        return sorted(
-            filter(dated.fullmatch, indexes),
-            key=lambda index: (
-                self._release_metadata(index).get(
-                    "activated_at",
-                    ""),
-                index),
-            reverse=True)
+        metadata = {index: self._release_metadata(index)
+                    for index in indexes if dated.fullmatch(index)}
+        return dict(sorted(
+            metadata.items(),
+            key=lambda pair: (pair[1].get("activated_at") or "", pair[0]),
+            reverse=True))
 
     def _validate_documents(self, index, expected):
         if expected <= 0:

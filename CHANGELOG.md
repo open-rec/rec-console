@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.5 — 2026-12-29
+
+- Manage experiments, audiences, traffic and Runtime versions under **在线AB实验**. Compare groups and review saved report batches before promotion.
+- Add entity-specific search and improve recall, ranking, analytics and monitoring diagnostics. Persist the console data directory before upgrading.
+
 ## 0.2.4 — 2026-12-28
 
 - Manage DAG configuration, schedules, runs and logs under Airflow 自动化.

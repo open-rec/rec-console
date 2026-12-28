@@ -5,7 +5,7 @@ import EntityQueryPage from "./entities/EntityQueryPage";
 import ModelPage from "./model/ModelPage";
 import MonitorPage from "./monitor/MonitorPage";
 import RecallPage from "./recall/RecallPage";
-import ServingGraphPage from "./serving/ServingGraphPage";
+import OnlineExperiments from "./serving/OnlineExperiments";
 import type { Catalog } from "./shared/catalog";
 import { ConfirmProvider } from "./shared/ConfirmDialog";
 import { Notice, RefreshButton } from "./shared/Page";
@@ -14,11 +14,11 @@ import { useResource } from "./shared/useResource";
 const modules = [
   { key: "recall", name: "召回索引", icon: "⌁", Page: RecallPage },
   { key: "entities", name: "实体排查", icon: "◎", Page: EntityQueryPage },
-  { key: "serving", name: "Serving Graph", icon: "⌘", Page: ServingGraphPage },
+  { key: "serving", name: "在线AB实验", icon: "⌘", Page: OnlineExperiments },
   { key: "airflow", name: "Airflow 自动化", icon: "⇢", Page: AirflowPage },
   { key: "monitor", name: "监控大盘", icon: "◫", Page: MonitorPage },
   { key: "analytics", name: "数据分析", icon: "▥", Page: AnalysisPage },
-  { key: "model", name: "Rank Model", icon: "◇", Page: ModelPage },
+  { key: "model", name: "排序模型", icon: "◇", Page: ModelPage },
 ] as const;
 
 type ModuleKey = (typeof modules)[number]["key"];

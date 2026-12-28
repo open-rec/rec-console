@@ -41,9 +41,13 @@ export type Release = {
   feature_selection?: Selection;
   feature_set?: string;
   input_dim?: number;
+  business_date?: string;
+  model?: string;
+  runtime?: { path?: string };
+  catalog_version?: number;
   training_config?: Record<string, unknown>;
-  metrics?: { auc?: number; samples?: number };
-  gate?: { passed: boolean };
+  metrics?: { auc?: number; samples?: number; validation_samples?: number; positive_rate?: number };
+  gate?: { passed: boolean; min_auc?: number };
 };
 export type Releases = {
   pending: Release | null;
@@ -52,18 +56,29 @@ export type Releases = {
   active: Release | null;
   releases: Release[];
 };
+export type LoadedModel = {
+  path: string;
+  type?: string;
+  dim?: number;
+  device?: string;
+  feature_set?: string;
+  catalog_version?: number;
+  target_type?: Target;
+};
 export type Runtime = {
   ready: boolean;
   model_loaded: boolean;
   user_model_loaded: boolean;
-  model?: { path: string };
-  user_model?: { path: string };
+  targets_ready?: Partial<Record<Target, boolean>>;
+  model?: LoadedModel;
+  user_model?: LoadedModel;
 };
 export type Run = {
   dag_run_id: string;
   state: string;
   start_date?: string;
-  conf?: { model_type?: Kind; target_type?: Target; revision?: string };
+  duration?: number;
+  conf?: { model_type?: Kind; target_type?: Target; revision?: string; scene?: string };
 };
 
 export type Tab = "features" | "training" | "deployment";

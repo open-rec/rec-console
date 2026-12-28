@@ -148,7 +148,7 @@ test("compose the training and serving pages with the shared controls", async ()
   const { ConsoleShell } = await vite.ssrLoadModule("/src/App.tsx");
   for (const [page, title] of [
     ["model", "创建离线训练任务"],
-    ["serving", "实验发布与回滚"],
+    ["serving", "在线AB实验"],
   ]) {
     const html = renderToStaticMarkup(
       createElement(ConsoleShell, { config: { mode: "cluster", features: { [page]: true } } }),

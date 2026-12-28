@@ -1,4 +1,4 @@
-import { Notice, PageHeader, RefreshButton } from "../shared/Page";
+import { Notice, RefreshButton } from "../shared/Page";
 import { ExperimentPanel } from "./ExperimentPanel";
 import { GraphCanvas } from "./GraphCanvas";
 import { NodeEditor } from "./NodeEditor";
@@ -9,16 +9,13 @@ export default function ServingGraphPage() {
   const { snapshot, graph, experiment, busy, error, message, refresh, publish, rollback } = control;
   const { history = [], version, checksum } = snapshot ?? {};
   return (
-    <main>
-      <PageHeader
-        eyebrow="ONLINE STRATEGY"
-        title="Serving Graph"
-        subtitle="图形化编辑在线策略，完整校验后原子发布到 rec-server"
-      >
+    <div className="runtime-editor">
+      <div className="actions">
+        <strong>Serving Graph</strong>
         <RefreshButton disabled={busy} onClick={refresh}>
           重新读取运行图
         </RefreshButton>
-      </PageHeader>
+      </div>
       <Notice error={error} message={message} />
       <section className="graph-status">
         <div>
@@ -44,9 +41,9 @@ export default function ServingGraphPage() {
       </section>
       <section className="panel graph-release">
         <div className="panel-title">
-          <span>实验发布与回滚</span>
+          <span>方案发布与回滚</span>
           <button className="primary" disabled={!graph || busy} onClick={() => void publish()}>
-            {busy ? "处理中…" : `发布实验 ${experiment}`}
+            {busy ? "处理中…" : `发布方案 ${experiment}`}
           </button>
         </div>
         <div className="history-list">
@@ -63,6 +60,6 @@ export default function ServingGraphPage() {
         </div>
       </section>
       <footer>OpenRec Console · rec-server receives only validated full graph snapshots</footer>
-    </main>
+    </div>
   );
 }

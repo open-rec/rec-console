@@ -40,6 +40,12 @@ def test_publication_rollback_and_retention_with_real_elasticsearch(tmp_path, al
         second = prepare(20)
         manager.activate(algorithm, second, 1)
         staging = prepare(21, write=False)
+        listing = manager.list_indexes(algorithm)
+        assert listing["alias"] == manager.alias_name(algorithm)
+        assert listing["rollback_target"] == first
+        active = next(row for row in listing["releases"] if row["active"])
+        assert active["expected_documents"] == active["documents"] == 1
+        assert active["activated_at"]
         assert manager.rollback(algorithm)["index"] == first
         with pytest.raises(ValueError, match="not retained"):
             manager.switch(algorithm, staging)

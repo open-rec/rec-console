@@ -19,7 +19,7 @@ export default function ModelPage() {
   const draft = useTrainingDraft(target, catalog);
   return (
     <main>
-      <PageHeader eyebrow="MODEL LIFECYCLE" title="Rank Model" subtitle="共享特征 · 离线训练 · 版本化在线部署">
+      <PageHeader eyebrow="MODEL LIFECYCLE" title="排序模型" subtitle="共享特征 · 离线训练 · 版本化在线部署">
         <div className="actions">
           <select
             aria-label="排序目标"
@@ -59,6 +59,7 @@ export default function ModelPage() {
       )}
       {tab === "deployment" && (
         <DeploymentPanel
+          key={target}
           target={target}
           runtime={runtime}
           releases={releases}

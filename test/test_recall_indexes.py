@@ -113,11 +113,28 @@ def test_rollback_only_switches_alias_to_retained_index():
 def test_list_indexes_allows_an_empty_release_history():
     subject = manager()
     result = subject.list_indexes("content-i2i")
-    assert result == {"algorithm": "content-i2i", "active_indexes": [], "indexes": [],
+    assert result == {"algorithm": "content-i2i", "alias": "openrec-recall-content-i2i-active",
+                      "rollback_target": None, "active_indexes": [], "indexes": [],
                       "releases": []}
     subject.client.indices.get.assert_called_once_with(
         index="openrec-recall-content-i2i-*", allow_no_indices=True, ignore_unavailable=True
     )
+
+
+def test_listing_uses_serving_alias_and_rollback_order_not_filename_order():
+    latest, older, current = [
+        f"openrec-recall-query-title-emb-2026082{day}-r001" for day in (3, 2, 1)]
+    subject = manager([latest, older, current], [current])
+    for day, index in enumerate((latest, older, current), 1):
+        subject.client.indices.put_mapping(index=index, body={"_meta": {
+            "openrec_release": {"expected_documents": 10,
+                                "activated_at": f"2026-09-0{day}T12:00:00+00:00"}}})
+    result = subject.list_indexes("query-title-emb")
+    assert result["alias"] == "query-title-emb-index"
+    assert result["rollback_target"] == older
+    assert result["releases"][1]["expected_documents"] == 10
+    assert result["releases"][1]["activated_at"] == "2026-09-02T12:00:00+00:00"
+    assert subject.rollback("query-title-emb")["index"] == older
 
 
 def test_switch_moves_alias_without_deleting_an_index():

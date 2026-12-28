@@ -1,3 +1,4 @@
+import { ItemLink } from "../entities/EntityDetails";
 import { useConfirm } from "../shared/ConfirmDialog";
 import { DataTable } from "../shared/Controls";
 import { api, errorMessage } from "../shared/api";
@@ -5,16 +6,11 @@ import { Notice, PageHeader, RefreshButton } from "../shared/Page";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Catalog } from "../shared/catalog";
 
-type Release = { index: string; active: boolean; published: boolean; documents: number };
-type ReleaseSet = {
-  algorithm: string;
-  active_indexes: string[];
-  indexes: string[];
-  releases: Release[];
-};
+import { channelStatus, integrity, type Release, type ReleaseSet } from "./status";
 
 function RecallPreview({ channel, label }: { channel: "hot" | "new"; label: string }) {
   const [scene, setScene] = useState("scene_0");
+  const [size, setSize] = useState("10");
   const [items, setItems] = useState<{ id: string; score: number }[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -26,7 +22,7 @@ function RecallPreview({ channel, label }: { channel: "hot" | "new"; label: stri
     setError("");
     setItems(null);
     try {
-      const query = new URLSearchParams({ scene: scene.trim(), size: "10" });
+      const query = new URLSearchParams({ scene: scene.trim(), size });
       setItems(await api<{ id: string; score: number }[]>(`/api/recall/preview/${channel}?${query}`));
     } catch (reason) {
       setError(errorMessage(reason, "在线预览失败"));
@@ -39,7 +35,7 @@ function RecallPreview({ channel, label }: { channel: "hot" | "new"; label: stri
     <section className="panel recall-preview">
       <div className="panel-title">
         <span>{label} · 在线预览</span>
-        <b>TOP 10</b>
+        <b>{items ? `返回 ${items.length} 条` : `TOP ${size}`}</b>
       </div>
       <form onSubmit={preview}>
         <label>
@@ -56,6 +52,21 @@ function RecallPreview({ channel, label }: { channel: "hot" | "new"; label: stri
             }}
           />
         </label>
+        <label>
+          条数
+          <select
+            disabled={busy}
+            value={size}
+            onChange={(e) => {
+              setSize(e.target.value);
+              setItems(null);
+            }}
+          >
+            {["10", "20", "50", "100"].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
         <button className="refresh" disabled={busy || !scene.trim()}>
           {busy ? "查询中…" : "查询榜单"}
         </button>
@@ -71,7 +82,9 @@ function RecallPreview({ channel, label }: { channel: "hot" | "new"; label: stri
             {items.map((row, i) => (
               <tr key={row.id}>
                 <td>{i + 1}</td>
-                <td>{row.id}</td>
+                <td>
+                  <ItemLink id={row.id} />
+                </td>
                 <td>{row.score.toPrecision(6)}</td>
               </tr>
             ))}
@@ -94,6 +107,7 @@ export default function RecallPage({ catalog }: { catalog: Catalog }) {
   const algorithms = useMemo(() => Object.keys(labels), [labels]);
   const [selected, setSelected] = useState(algorithms[0]);
   const [data, setData] = useState<Record<string, ReleaseSet>>({});
+  const [failures, setFailures] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState("");
   const [message, setMessage] = useState("");
@@ -102,37 +116,45 @@ export default function RecallPage({ catalog }: { catalog: Catalog }) {
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
-    try {
-      const results = await Promise.all(
-        algorithms.map((algorithm) => api<ReleaseSet>(`/api/recall/releases/${algorithm}`)),
-      );
-      setData(Object.fromEntries(results.map((result) => [result.algorithm, result])));
-    } catch (reason) {
-      setError(errorMessage(reason, "无法加载召回索引"));
-    } finally {
-      setLoading(false);
-    }
+    const results = await Promise.allSettled(
+      algorithms.map((algorithm) => api<ReleaseSet>(`/api/recall/releases/${algorithm}`)),
+    );
+    const next: Record<string, ReleaseSet> = {};
+    const errors: Record<string, string> = {};
+    results.forEach((result, i) => {
+      if (result.status === "fulfilled") next[algorithms[i]] = result.value;
+      else errors[algorithms[i]] = errorMessage(result.reason, "无法加载召回索引");
+    });
+    setData(next);
+    setFailures(errors);
+    setLoading(false);
   }, [algorithms]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  async function operate(action: "switch" | "rollback", target?: string) {
+  async function operate(action: "switch" | "rollback", release: Release) {
+    const target = release.index;
+    const difference = active ? release.documents - active.documents : null;
+    const delta =
+      difference == null
+        ? ""
+        : `，较当前${difference >= 0 ? "增加" : "减少"} ${Math.abs(difference).toLocaleString()} 条`;
     if (
       !(await confirm({
         action: action === "rollback" ? "回滚召回索引" : "切换召回索引",
-        target: `${labels[selected]} / ${target ?? "上一个保留版本"}`,
-        description: "在线召回将立即读取切换后的索引。",
+        target: `${labels[selected]} / ${target}`,
+        description: `${current.alias} 将立即指向此版本。目标共 ${release.documents.toLocaleString()} 条文档${delta}。`,
         danger: action === "rollback",
       }))
     )
       return;
-    setWorking(target || action);
+    setWorking(target);
     setError("");
     setMessage("");
     try {
-      const body = action === "switch" ? { algorithm: selected, target_index: target } : { algorithm: selected };
+      const body = { algorithm: selected, target_index: target };
       const result = await api<{ index: string }>(`/api/recall/releases/${action}`, {
         method: "POST",
         body,
@@ -148,13 +170,23 @@ export default function RecallPage({ catalog }: { catalog: Catalog }) {
 
   const current = data[selected];
   const active = current?.releases.find((release) => release.active);
-  const previous = current?.releases.find((release) => !release.active && release.published);
+  const previous = current?.releases.find(
+    (release) => release.index === current.rollback_target && !release.active && release.published,
+  );
   const totalIndexes = Object.values(data).reduce((sum, item) => sum + item.indexes.length, 0);
 
+  const online = Object.values(data).filter((set) => channelStatus(set) === "在线").length;
+  const offline = Object.keys(failures).length;
+  const locked = loading || !!working;
+
   return (
-    <main>
-      <PageHeader eyebrow="RECALL OPERATIONS" title="召回索引管理" subtitle="查看、切换并安全回滚在线召回版本">
-        <RefreshButton onClick={() => void load()} disabled={loading}>
+    <main className="recall-page">
+      <PageHeader
+        eyebrow="RECALL OPERATIONS"
+        title="召回索引管理"
+        subtitle="查看、切换并安全回滚在线召回版本"
+      >
+        <RefreshButton onClick={() => void load()} disabled={locked}>
           刷新状态
         </RefreshButton>
       </PageHeader>
@@ -166,58 +198,82 @@ export default function RecallPage({ catalog }: { catalog: Catalog }) {
           <small>物品及用户召回</small>
         </article>
         <article>
-          <span>已加载索引</span>
+          <span>物理索引</span>
           <strong>{loading ? "—" : totalIndexes}</strong>
-          <small>跨全部召回通道</small>
+          <small>{offline ? `${offline} 个通道读取失败` : "跨全部召回通道"}</small>
         </article>
         <article>
-          <span>版本保留策略</span>
-          <strong>2</strong>
-          <small>在线版本 + 回滚版本</small>
+          <span>在线通道</span>
+          <strong>{loading ? "—" : `${online} / ${algorithms.length}`}</strong>
+          <small>别名指向单一非空索引，已记录的文档数校验通过</small>
         </article>
       </section>
 
       <section className="workspace">
         <div className="tabs">
-          {algorithms.map((algorithm) => (
-            <button
-              key={algorithm}
-              onClick={() => setSelected(algorithm)}
-              className={selected === algorithm ? "tab active" : "tab"}
-            >
-              <span>{labels[algorithm]}</span>
-              <code>{algorithm}</code>
-            </button>
-          ))}
+          {algorithms.map((algorithm) => {
+            const status = loading ? "…" : failures[algorithm] ? "读取失败" : channelStatus(data[algorithm]);
+            const tone =
+              status === "在线" ? "ok" : ["…", "未构建", "未激活"].includes(status) ? "idle" : "issue";
+            return (
+              <button
+                key={algorithm}
+                disabled={!!working}
+                onClick={() => {
+                  setSelected(algorithm);
+                  setMessage("");
+                  setError("");
+                }}
+                className={selected === algorithm ? "tab active" : "tab"}
+              >
+                <span>{labels[algorithm]}</span>
+                <small className={tone}>{status}</small>
+              </button>
+            );
+          })}
         </div>
 
-        <Notice inline error={error} message={message} />
+        <Notice inline error={error || failures[selected]} message={message} />
 
         <div className="section-head">
           <div>
             <h2>{labels[selected]}</h2>
-            <p>物理索引按业务日期与修订版本排列</p>
+            <p>
+              {selected} ·{" "}
+              {current
+                ? `${current.indexes.length} 个版本 · ${current.releases.filter((r) => r.published && !r.active).length} 个保留备份`
+                : "索引状态"}
+            </p>
           </div>
-          <button className="rollback" disabled={!previous || !!working} onClick={() => void operate("rollback")}>
+          <button
+            className="rollback"
+            disabled={!previous || !!integrity(previous) || locked}
+            onClick={() => previous && void operate("rollback", previous)}
+          >
             ↶ 回滚上一版本
           </button>
         </div>
 
         <div className="release-list">
           {loading && <div className="empty">正在同步 Elasticsearch 状态…</div>}
-          {!loading && !current?.releases.length && <div className="empty">当前没有可用索引</div>}
+          {!loading && current && !current.releases.length && <div className="empty">当前没有可用索引</div>}
           {current?.releases.map((release) => (
             <article className={release.active ? "release active" : "release"} key={release.index}>
               <div className="version-line">
                 <span className="database">◆</span>
                 <div>
                   <h3>{release.index}</h3>
-                  <p>{shortDate(release.index)}</p>
+                  <p>
+                    {shortDate(release.index)}
+                    {release.index === previous?.index && " · 回滚目标"}
+                  </p>
+                  {release.activated_at && <p>上次生效 {new Date(release.activated_at).toLocaleString()}</p>}
+                  {integrity(release) && <p className="issue">{integrity(release)}</p>}
                 </div>
               </div>
               <div className="documents">
                 <strong>{release.documents.toLocaleString()}</strong>
-                <span>documents</span>
+                <span>文档</span>
               </div>
               <div className={release.active ? "badge online" : "badge standby"}>
                 <span />
@@ -228,8 +284,8 @@ export default function RecallPage({ catalog }: { catalog: Catalog }) {
               ) : (
                 <button
                   className="switch"
-                  disabled={!!working || !release.published}
-                  onClick={() => void operate("switch", release.index)}
+                  disabled={locked || !release.published || !!integrity(release)}
+                  onClick={() => void operate("switch", release)}
                 >
                   {working === release.index ? "切换中…" : "切换至此版本"}
                 </button>
@@ -238,18 +294,21 @@ export default function RecallPage({ catalog }: { catalog: Catalog }) {
           ))}
         </div>
 
-        {active && (
+        {current && (
           <div className="alias">
             <span>ACTIVE ALIAS</span>
-            <code>openrec-recall-{selected}-active</code>
+            <code>{current.alias}</code>
             <b>→</b>
-            <code>{active.index}</code>
+            <code>{current.active_indexes.join("、") || "未绑定"}</code>
           </div>
         )}
       </section>
-      {!loading && active && (selected === "new" || selected === "hot") && (
-        <RecallPreview key={active.index} channel={selected} label={labels[selected]} />
-      )}
+      {!loading &&
+        active &&
+        current.active_indexes.length === 1 &&
+        (selected === "new" || selected === "hot") && (
+          <RecallPreview key={active.index} channel={selected} label={labels[selected]} />
+        )}
       <footer>OpenRec Console · Internal control plane · 操作将直接影响在线召回流量</footer>
     </main>
   );

@@ -15,9 +15,10 @@ from rec_console.module.entities.router import router as entities_router
 from rec_console.module.model.router import router as model_router
 from rec_console.module.monitor.router import router as monitor_router
 from rec_console.module.recall.router import router as recall_router
+from rec_console.module.serving.experiments import router as experiments_router
 from rec_console.module.serving.router import router as serving_router
 
-app = FastAPI(title="OpenRec Console", version="0.2.4")
+app = FastAPI(title="OpenRec Console", version="0.2.5")
 app.middleware("http")(reject_disabled_features)
 
 
@@ -36,6 +37,7 @@ for router in (
     entities_router,
     airflow_router,
     serving_router,
+    experiments_router,
     analytics_router,
     monitor_router,
 ):

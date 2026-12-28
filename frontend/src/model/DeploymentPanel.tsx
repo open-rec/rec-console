@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { RuntimeStatus, matchesModel } from "./RuntimeStatus";
+import { VersionComparison, releaseKey } from "./VersionComparison";
 import { featureRoles, roleLabels, type Runtime, type Release, type Releases, type Target } from "./types";
 type Props = {
   target: Target;
@@ -8,68 +11,94 @@ type Props = {
   copy: (release: Release) => void;
 };
 export function DeploymentPanel({ target, runtime, releases, busy, deploy, copy }: Props) {
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const all = releases?.releases ?? [];
+  const visible = all.filter(
+    (r) =>
+      (!kind || r.model_type === kind) && releaseKey(r).toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const pair = selected.map((id) => all.find((r) => releaseKey(r) === id)).filter((r): r is Release => !!r);
+  const model = target === "item" ? runtime?.model : runtime?.user_model;
   return (
     <>
-      <section className="graph-status">
-        <div>
-          <span>发布记录</span>
-          <strong>
-            {releases?.pending
-              ? `待核对 ${releases.pending.scene}/${releases.pending.version}`
-              : releases?.active
-                ? `${releases.active.scene}/${releases.active_version}`
-                : "尚无发布记录"}
-          </strong>
-        </div>
-        <div>
-          <span>生效范围</span>
-          <strong>全局 {target === "item" ? "物品排序" : "用户排序"}</strong>
-        </div>
-        <div>
-          <span>实际运行状态</span>
-          <strong>
-            {runtime
-              ? (target === "item" ? runtime.model_loaded : runtime.user_model_loaded)
-                ? runtime.ready
-                  ? "已加载 · 就绪"
-                  : "已加载 · 未就绪"
-                : "模型未加载"
-              : "无法获取"}
-          </strong>
-        </div>
-      </section>
+      <RuntimeStatus target={target} runtime={runtime} releases={releases} />
       <section className="panel model-releases">
         <div className="panel-title">
           <span>已训练版本</span>
-          <button disabled={!releases?.rollback_target || busy} onClick={() => void deploy()}>
+          <button
+            disabled={!releases?.rollback_target || !!releases?.pending || !runtime || busy}
+            onClick={() => void deploy()}
+          >
             {releases?.rollback_target
               ? `回滚到 ${releases.rollback_target.scene}/${releases.rollback_target.version}`
               : "暂无可回滚版本"}
           </button>
         </div>
+        <div className="ops-tools">
+          <input
+            type="search"
+            aria-label="搜索排序版本"
+            placeholder="搜索场景或版本号"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <select aria-label="筛选模型类型" value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">全部模型</option>
+            <option value="lr">LR</option>
+            <option value="fm">FM</option>
+            <option value="lightgbm">LightGBM</option>
+          </select>
+          <span>
+            {visible.length} / {all.length} 个版本 · 选择两个版本对比
+          </span>
+          {!!selected.length && (
+            <button className="text-action" onClick={() => setSelected([])}>
+              清空对比 ({pair.length}/2)
+            </button>
+          )}
+        </div>
+        {pair.length === 2 && <VersionComparison pair={pair} />}
         <div className="model-version-list">
-          {releases?.releases.map((release) => {
-            const active =
-              (target === "item" ? runtime?.model : runtime?.user_model)?.path?.includes(
-                `/${release.scene}/${release.version}/`,
-              ) || false;
+          {visible.map((release) => {
+            const active = matchesModel(target, release, model);
+            const id = releaseKey(release);
+            const checked = selected.includes(id);
             return (
               <article key={`${release.scene}/${release.version}`} className={active ? "active" : ""}>
                 <div className="model-version-title">
+                  <label className="compare-option">
+                    <input
+                      type="checkbox"
+                      aria-label={`对比 ${id}`}
+                      checked={checked}
+                      disabled={!checked && pair.length >= 2}
+                      onChange={() =>
+                        setSelected(
+                          checked ? selected.filter((v) => v !== id) : [...pair.map(releaseKey), id],
+                        )
+                      }
+                    />{" "}
+                    对比
+                  </label>
                   <strong>
                     {release.scene}/{release.version}
                   </strong>
                   <span>
-                    {release.model_type.toUpperCase()} · AUC {release.metrics?.auc?.toFixed(4) ?? "—"} · 样本{" "}
-                    {release.metrics?.samples ?? "—"} · 维度 {release.input_dim ?? "—"}
+                    {release.gate?.passed ? "评估通过" : "未通过评估"} · {release.model_type.toUpperCase()} ·
+                    AUC {release.metrics?.auc?.toFixed(4) ?? "—"} · 样本 {release.metrics?.samples ?? "—"} ·
+                    维度 {release.input_dim ?? "—"}
                   </span>
                   <button
                     disabled={
                       busy ||
+                      !runtime ||
                       active ||
                       !release.gate?.passed ||
-                      (!!releases.pending &&
-                        (release.scene !== releases.pending.scene || release.version !== releases.pending.version))
+                      (!!releases?.pending &&
+                        (release.scene !== releases.pending.scene ||
+                          release.version !== releases.pending.version))
                     }
                     onClick={() => void deploy(release)}
                   >
@@ -96,6 +125,7 @@ export function DeploymentPanel({ target, runtime, releases, busy, deploy, copy 
               </article>
             );
           })}
+          {!!all.length && !visible.length && <div className="empty">没有匹配的版本</div>}
           {releases?.releases.length === 0 && <div className="empty">训练评估通过后，版本将在这里显示。</div>}
         </div>
       </section>

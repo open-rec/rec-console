@@ -114,24 +114,24 @@ export function useServingGraph() {
     const enabled = experiments[experiment]?.enabled;
     if (
       !(await confirm({
-        action: "发布实验",
+        action: "发布方案",
         target: experiment,
         description: enabled
-          ? "完整运行图将立即接收该实验的在线流量。"
-          : "将保存完整运行图，启用实验后开始接收流量。",
+          ? "完整运行图将立即接收该方案的在线流量。"
+          : "将保存完整运行图，启用方案后开始接收流量。",
       }))
     )
       return;
     await execute(async () => {
       const result = await serving.publish(experiment, assembled);
-      return `Serving Graph ${result.version} 已发布到实验 ${experiment}${enabled ? "并生效" : "，启用后开始接收流量"}`;
+      return `Serving Graph ${result.version} 已发布到方案 ${experiment}${enabled ? "并生效" : "，启用后开始接收流量"}`;
     });
   }
 
   async function rollback(version: string) {
     if (
       !(await confirm({
-        action: "回滚实验",
+        action: "回滚方案",
         target: `${experiment} / ${version}`,
         description: "将重新激活此版本，当前未发布的更改会被覆盖。",
         danger: true,
@@ -140,39 +140,39 @@ export function useServingGraph() {
       return;
     await execute(async () => {
       await serving.rollback(experiment, version);
-      return `实验 ${experiment} 已回滚到 ${version}`;
+      return `方案 ${experiment} 已回滚到 ${version}`;
     });
   }
 
   function createExperiment(name: string) {
     return execute(async () => {
       await serving.create(name);
-      return `实验 ${name} 已创建，发布 Serving Graph 后可启用流量`;
+      return `方案 ${name} 已创建，发布 Serving Graph 后可启用流量`;
     }, name);
   }
 
   async function setExperimentEnabled(name: string, enabled: boolean) {
     if (
       !(await confirm({
-        action: enabled ? "启用实验" : "关闭实验",
+        action: enabled ? "启用方案" : "关闭方案",
         target: name,
-        description: enabled ? "匹配该实验的请求将进入已发布的运行图。" : "匹配该实验的请求将回退到 default。",
+        description: enabled ? "匹配该方案的请求将进入已发布的运行图。" : "匹配该方案的请求将回退到 default。",
         danger: !enabled,
       }))
     )
       return;
     await execute(async () => {
       await serving.enable(name, enabled);
-      return `实验 ${name} 已${enabled ? "启用" : "关闭"}`;
+      return `方案 ${name} 已${enabled ? "启用" : "关闭"}`;
     });
   }
 
   async function deleteExperiment(name: string) {
     if (
       !(await confirm({
-        action: "删除实验",
+        action: "删除方案",
         target: name,
-        description: "从 rec-server 运行时移除实验，历史发布记录仍会保留。",
+        description: "从 rec-server 运行时移除方案，历史发布记录仍会保留。",
         danger: true,
       }))
     )
@@ -180,7 +180,7 @@ export function useServingGraph() {
     await execute(
       async () => {
         await serving.remove(name);
-        return `实验 ${name} 已从 Runtime 删除`;
+        return `方案 ${name} 已从 Runtime 删除`;
       },
       name === experiment ? "default" : experiment,
     );

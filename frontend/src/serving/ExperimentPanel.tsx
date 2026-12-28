@@ -25,8 +25,8 @@ export function ExperimentPanel({
     <>
       <section className="panel ab-config">
         <div className="panel-title">
-          <span>AB 实验与路由</span>
-          <small>{Object.keys(experiments).length} 个 Runtime 实验 · 请求参数 params.ab</small>
+          <span>运行图管理</span>
+          <small>{Object.keys(experiments).length} 个方案 · 请求参数 params.ab</small>
         </div>
         <form
           className="experiment-create"
@@ -38,16 +38,16 @@ export function ExperimentPanel({
         >
           <label>
             <input
-              aria-label="新实验名"
+              aria-label="新方案名"
               disabled={busy}
-              placeholder="实验名，例如 test1 或 rank_v2"
+              placeholder="方案名，例如 test1 或 rank_v2"
               value={newExperiment}
               onChange={(event) => setNewExperiment(event.target.value)}
             />
             <small>字母开头，仅允许英文字母、数字和下划线，最长 64 位</small>
           </label>
           <button className="primary" disabled={busy || !experimentNameValid} type="submit">
-            新增实验
+            新增方案
           </button>
         </form>
         <div className="experiment-list">
@@ -68,7 +68,7 @@ export function ExperimentPanel({
                 <div>
                   <button
                     disabled={busy || item.version === "draft"}
-                    title={item.version === "draft" ? "请先选择该实验并发布 Serving Graph" : ""}
+                    title={item.version === "draft" ? "请先选择该方案并发布 Serving Graph" : ""}
                     onClick={() => void setExperimentEnabled(item.experiment, !item.enabled)}
                   >
                     {item.enabled ? "关闭" : item.version === "draft" ? "请先发布" : "启用"}
@@ -87,7 +87,7 @@ export function ExperimentPanel({
         </div>
         <div className="experiment-routing-note">
           <label>
-            当前编辑实验
+            当前编辑方案
             <select disabled={busy} value={experiment} onChange={(event) => switchExperiment(event.target.value)}>
               {Object.keys(experiments).map((name) => (
                 <option key={name} value={name}>
@@ -97,13 +97,13 @@ export function ExperimentPanel({
             </select>
           </label>
           <span>
-            请求携带 <code>params.ab={experiment}</code> 将自动命中该实验；未启用时回退 default。
+            请求携带 <code>params.ab={experiment}</code> 将自动命中该方案；未启用时回退 default。
           </span>
         </div>
       </section>
       {experiments[experiment]?.version === "draft" && (
         <div className="notice page-notice">
-          实验 {experiment} 当前是草稿。请完成下方 Serving Graph 配置并点击“发布实验 {experiment}
+          方案 {experiment} 当前是草稿。请完成下方 Serving Graph 配置并点击“发布方案 {experiment}
           ”，发布成功后才能启用。
         </div>
       )}

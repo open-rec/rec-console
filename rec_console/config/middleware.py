@@ -9,6 +9,7 @@ FEATURE_PATHS = {
     "/api/recall/": "recall",
     "/api/entities/": "entities",
     "/api/serving-graph": "serving",
+    "/api/experiments": "serving",
     "/api/dag-configs/": "dag",
     "/api/airflow/": "airflow",
     "/api/analytics/": "analytics",
