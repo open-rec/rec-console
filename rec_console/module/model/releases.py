@@ -5,12 +5,11 @@ import json
 import os
 import re
 import tempfile
-import urllib.error
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
 from rec_console.config import data_directory
+from rec_console.infrastructure.http import Timeout, request_json
 from rec_console.infrastructure.release_lock import release_lock
 
 
@@ -124,8 +123,8 @@ class ModelReleaseStore:
 
     def _runtime(self, target_type):
         url = self.rank_url + "/model/current/" + target_type
-        with urllib.request.urlopen(url, timeout=10) as response:
-            result = json.loads(response.read())
+        result = request_json(url, service="rank-engine",
+                              timeout=Timeout.MODEL_CURRENT)
         if result.get("status") != "success":
             raise RuntimeError("runtime lookup failed")
         return result.get("data")
@@ -300,48 +299,25 @@ class ModelReleaseStore:
 
     def _load(self, scene, manifest):
         version = manifest["version"]
-        payload = json.dumps(
-            {
-                "type": manifest.get("model_type", "lr"),
-                "model": "/models/releases/%s/%s/%s/%s"
-                % (
-                    manifest.get("target_type", "item"),
-                    scene,
-                    version,
-                    manifest["model"],
-                ),
-                "feature": "/models/releases/%s/%s/%s/%s"
-                % (
-                    manifest.get("target_type", "item"),
-                    scene,
-                    version,
-                    manifest["feature"],
-                ),
-                **(
-                    {
-                        "factor_dim": manifest.get("metrics", {}).get(
-                            "factor_dim"
-                        )
-                    }
-                    if manifest.get("model_type") == "fm"
-                    else {}
-                ),
-            }
-        ).encode()
-        request = urllib.request.Request(
-            self.rank_url + "/model/load",
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            method="POST",
+        target = manifest.get("target_type", "item")
+        root = f"/models/releases/{target}/{scene}/{version}"
+        payload = {
+            "type": manifest.get("model_type", "lr"),
+            "model": f"{root}/{manifest['model']}",
+            "feature": f"{root}/{manifest['feature']}",
+        }
+        if payload["type"] == "fm":
+            payload["factor_dim"] = manifest.get(
+                "metrics", {}).get("factor_dim")
+        result = request_json(
+            self.rank_url + "/model/load", method="POST",
+            service="rank-engine model activation",
+            payload=payload, timeout=Timeout.MODEL_LOAD,
         )
-        try:
-            with urllib.request.urlopen(request, timeout=60) as response:
-                result = json.loads(response.read())
-        except (urllib.error.URLError, json.JSONDecodeError) as error:
-            raise RuntimeError(
-                "rank-engine model activation failed: %s" % error
-            ) from error
-        if result.get("status") != "success":
+        if result.get("status") not in ("success", "fail"):
+            # An unreadable acknowledgement is not proof the load failed.
+            raise RuntimeError("rank-engine activation needs reconciliation")
+        if result["status"] == "fail":
             raise ActivationRejected(
                 "rank-engine rejected model: %s" % result.get("message")
             )

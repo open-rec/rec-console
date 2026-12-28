@@ -3,44 +3,15 @@
 import json
 import os
 import re
+from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 
 from rec_console.config import data_directory
+from rec_console.config.workflows import DEFAULTS, LIMITS, WORKFLOWS
 
-DEFAULT_DAILY_RECALL = {
-    "schedule": "0 2 * * *",
-    "algorithms": ["hot", "new", "item_cf_i2i", "content_i2i", "user_cf_u2i",
-                   "item_seq_emb", "text_search"],
-    "default_revision": "r001",
-    "max_index_versions": 2,
-    "retries": 1,
-    "retry_delay_minutes": 5,
-}
-DEFAULT_DAILY_USER_RECALL = {
-    "schedule": "30 2 * * *",
-    "algorithms": ["user_cf_u2u", "content_u2u", "user_als_u2u",
-                   "text_search"],
-    "default_revision": "r001", "max_index_versions": 2,
-    "retries": 1, "retry_delay_minutes": 5,
-}
-DEFAULTS = {"openrec_daily_recall": DEFAULT_DAILY_RECALL,
-            "openrec_daily_user_recall": DEFAULT_DAILY_USER_RECALL}
-ALGORITHMS = {
-    "openrec_daily_recall": (
-        "hot",
-        "new",
-        "item_cf_i2i",
-        "content_i2i",
-        "user_cf_u2i",
-        "item_seq_emb",
-        "text_search",
-        "query_title_emb"),
-    "openrec_daily_user_recall": (
-        "user_cf_u2u",
-        "content_u2u",
-        "user_als_u2u", "text_search"),
-}
+DEFAULT_DAILY_RECALL = DEFAULTS["openrec_daily_recall"]
+DEFAULT_DAILY_USER_RECALL = DEFAULTS["openrec_daily_user_recall"]
 
 
 class DagConfigStore:
@@ -62,8 +33,7 @@ class DagConfigStore:
         if not path.exists():
             return {
                 "version": None,
-                "config": dict(
-                    self.default),
+                "config": deepcopy(self.default),
                 "history": []}
         result = self._read(path)
         result["history"] = self.history()
@@ -114,7 +84,7 @@ class DagConfigStore:
 
     @staticmethod
     def validate(config, dag_id="openrec_daily_recall"):
-        result = dict(DEFAULTS[dag_id])
+        result = deepcopy(DEFAULTS[dag_id])
         result.update(config or {})
         cron = str(result["schedule"]).split()
         if len(cron) != 5 or any(
@@ -122,21 +92,18 @@ class DagConfigStore:
                 r"^[\d*/?,\-]+$",
                 field) for field in cron):
             raise ValueError("schedule must be a five-field cron expression")
+        allowed = WORKFLOWS[dag_id]["algorithms"]
         algorithms = result["algorithms"]
         if not algorithms or len(set(algorithms)) != len(algorithms) \
-                or any(item not in ALGORITHMS[dag_id]
+                or any(item not in allowed
                        for item in algorithms):
             raise ValueError(
                 "algorithms must be a unique non-empty subset of %s" %
                 ", ".join(
-                    ALGORITHMS[dag_id]))
+                    allowed))
         if not re.match(r"^r\d{3,}$", str(result["default_revision"])):
             raise ValueError("default_revision must look like r001")
-        for field, minimum, maximum in (
-                ("max_index_versions", 2, 10),
-                ("retries", 0, 10),
-                ("retry_delay_minutes", 1, 60),
-        ):
+        for field, (minimum, maximum) in LIMITS.items():
             value = result[field]
             if not isinstance(value, int) or not minimum <= value <= maximum:
                 raise ValueError("%s must be between %d and %d" %

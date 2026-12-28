@@ -4,19 +4,22 @@ import json
 import os
 import re
 from datetime import datetime, timezone
-from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
-from urllib.request import Request, urlopen
 
 from rec_console.config import data_directory
+from rec_console.infrastructure.http import (
+    Timeout,
+    UpstreamError,
+    request_json,
+)
 
 
-class RecServerError(RuntimeError):
+class RecServerError(UpstreamError):
     """Raised when rec-server rejects or cannot serve a graph request."""
 
 
 class RecServerClient:
-    def __init__(self, base_url=None, token=None, timeout=5):
+    def __init__(self, base_url=None, token=None, timeout=Timeout.REC_SERVER):
         self.base_url = (base_url or os.environ.get(
             "REC_SERVER_URL", "http://rec-server:13579")).rstrip("/")
         self.token = token or os.environ.get(
@@ -24,7 +27,8 @@ class RecServerClient:
         self.timeout = timeout
 
     def current(self, experiment=None):
-        suffix = "?experiment=" + experiment if experiment else ""
+        suffix = "?" + urlencode({"experiment": experiment}
+                                 ) if experiment else ""
         return self._request("GET", "/internal/serving-graph" + suffix)
 
     def preview_recall(self, channel, scene, size):
@@ -59,33 +63,16 @@ class RecServerClient:
 
     def _request(self, method, path, body=None, version=None, experiment=None):
         headers = {"Accept": "application/json", "X-OpenRec-Token": self.token}
-        data = None
-        if body is not None:
-            headers["Content-Type"] = "application/json"
-            if version:
-                headers["X-Graph-Version"] = version
-            if experiment:
-                headers["X-Ab-Experiment"] = experiment
-            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
-        request = Request(self.base_url + path, data=data,
-                          headers=headers, method=method)
-        try:
-            with urlopen(request, timeout=self.timeout) as response:
-                result = json.loads(response.read().decode("utf-8"))
-        except HTTPError as error:
-            detail = error.read().decode("utf-8", errors="replace")
-            try:
-                parsed = json.loads(detail)
-                detail = parsed.get("message") or parsed.get("error") or detail
-            except ValueError:
-                pass
-            raise RecServerError(
-                "rec-server rejected serving graph: %s" % detail) from error
-        except (URLError, OSError, ValueError) as error:
-            raise RecServerError(
-                "rec-server serving graph is unavailable: %s" %
-                error) from error
-        if isinstance(result, dict) and "status" in result:
+        if version:
+            headers["X-Graph-Version"] = version
+        if experiment:
+            headers["X-Ab-Experiment"] = experiment
+        result = request_json(
+            self.base_url + path, service="rec-server serving graph",
+            method=method, payload=body, headers=headers, timeout=self.timeout,
+            error_type=RecServerError,
+        )
+        if "status" in result:
             if not result.get("status"):
                 raise RecServerError(result.get(
                     "msg") or "rec-server rejected serving graph")
@@ -102,12 +89,12 @@ class ServingGraphStore:
         self.root = root / "serving_graph"
 
     def current(self, experiment="default"):
+        experiment_root = self._experiment_root(experiment)
         runtime = self.client.current(
             None if experiment == "default" else experiment)
         overview = (
             runtime if experiment == "default" else self.client.current()
         )
-        experiment_root = self._experiment_root(experiment)
         current_path = experiment_root / "current.json"
         current = self._read(current_path) if current_path.exists() else {}
         if not current and runtime.get("graph"):

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.4 — 2026-12-28
+
+- Manage DAG configuration, schedules, runs and logs under Airflow 自动化.
+  Keep both existing URL families and show uncategorized workflows under 其他任务.
+- Read the workflow catalog published by the distribution. Preserve separate
+  publication histories for the item and user recall pipelines.
+- Organize the frontend by page and use a shared API client and request state.
+
+- Split Serving Graph and Rank Model into page components, state hooks and API clients.
+  Keep model feature selections scoped to the model and ranking target.
+- Reuse form and table controls. Confirm live changes in a keyboard-accessible dialog
+  that names the target and explains the impact.
+- Centralize upstream HTTP calls and socket timeouts. JSON routes return HTTP 504
+  for timeouts and HTTP 502 for other upstream failures. A lost activation response
+  leaves the model pending until its runtime state can be reconciled.
+
 ## 0.2.3 — 2026-12-28
 
 - Move Grafana network requests and response reads off the event loop so a slow dashboard leaves other console routes responsive.

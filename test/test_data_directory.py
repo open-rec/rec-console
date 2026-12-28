@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from rec_console.module.dag.service import DagConfigStore
+from rec_console.module.airflow.dag_config import DagConfigStore
 from rec_console.module.model.releases import ModelReleaseStore
 from rec_console.module.recall.service import RecallIndexManager
 from rec_console.module.serving.service import ServingGraphStore

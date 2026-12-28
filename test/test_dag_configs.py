@@ -2,8 +2,11 @@ import json
 
 import pytest
 
-from rec_console.module.dag.service import (DagConfigStore, DEFAULT_DAILY_RECALL,
-                                     DEFAULT_DAILY_USER_RECALL)
+from rec_console.module.airflow.dag_config import (
+    DEFAULT_DAILY_RECALL,
+    DEFAULT_DAILY_USER_RECALL,
+    DagConfigStore,
+)
 
 
 def test_publish_and_rollback_versioned_daily_config(tmp_path):
@@ -54,3 +57,56 @@ def test_title_embeddings_are_opt_in(tmp_path):
     config = dict(DEFAULT_DAILY_RECALL, algorithms=["query_title_emb"])
     store.publish(config)
     assert store.current()["config"]["algorithms"] == ["query_title_emb"]
+
+
+@pytest.mark.parametrize("dag_id", ["openrec_daily_recall", "openrec_daily_user_recall"])
+def test_config_and_execution_share_the_selected_dag(tmp_path, monkeypatch, dag_id):
+    from rec_console.module.airflow import router
+
+    monkeypatch.setenv("REC_CONSOLE_DATA_DIR", str(tmp_path / "history"))
+    monkeypatch.setenv("DAG_CONFIG_DIR", str(tmp_path / "published"))
+    reparsed = []
+
+    class Airflow:
+        def reparse(self, name):
+            reparsed.append(name)
+            if len(reparsed) == 2:
+                raise router.AirflowError("offline")
+
+        def dag(self, name):
+            return {"dag_id": name}
+
+        def dag_tasks(self, name):
+            return {"tasks": []}
+
+    monkeypatch.setattr(router, "AirflowClient", Airflow)
+    user = dag_id == "openrec_daily_user_recall"
+    publish = router.publish_daily_user_recall_config if user else router.publish_daily_recall_config
+    rollback = router.rollback_daily_user_recall_config if user else router.rollback_daily_recall_config
+    config = router.airflow_dag(dag_id)["config"]["config"]
+    first = publish(router.DailyRecallConfigRequest(**config))
+    assert first["airflow_reparse"] == "requested"
+    second = publish(router.DailyRecallConfigRequest(**dict(config, retries=5)))
+    assert second["airflow_reparse"] == "pending"
+    assert router.airflow_dag(dag_id)["config"]["version"] == second["version"]
+    restored = rollback(router.ConfigRollbackRequest())
+    assert restored["version"] == first["version"]
+    assert reparsed == [dag_id] * 3
+    assert router.airflow_dag("openrec_rank_model")["config"] is None
+
+
+@pytest.mark.parametrize("dag_id", ["openrec_daily_recall", "openrec_daily_user_recall"])
+def test_catalog_limits_and_defaults_apply_to_both_targets(tmp_path, dag_id):
+    from rec_console.config.workflows import DEFAULTS, LIMITS
+
+    store = DagConfigStore(tmp_path / "history", tmp_path / "published", dag_id)
+    initial = store.current()["config"]
+    initial["algorithms"].clear()
+    assert store.current()["config"]["algorithms"]
+    for field, (low, high) in LIMITS.items():
+        assert low <= DEFAULTS[dag_id][field] <= high
+        for value in (low, high):
+            assert store.validate({field: value}, dag_id)[field] == value
+        for value in (low - 1, high + 1):
+            with pytest.raises(ValueError, match=field):
+                store.validate({field: value}, dag_id)

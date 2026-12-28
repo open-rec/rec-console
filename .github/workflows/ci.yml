@@ -62,5 +62,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
         run: npm ci
+      - name: Test shared API client and console rendering
+        run: npm test
       - name: Build frontend
         run: npm run build

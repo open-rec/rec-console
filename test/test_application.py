@@ -65,6 +65,23 @@ def test_config_route_exposes_current_mode(monkeypatch, mode):
     assert status == 200
     assert body["mode"] == mode
     assert body["features"]["model"] == (mode == "cluster")
+    if mode == "standalone":
+        assert "catalog" not in body
+        return
+
+    from rec_console.module.recall.service import RECALL_ALGORITHMS
+
+    catalog = body["catalog"]
+    assert catalog["version"] == 1
+    assert tuple(catalog["indexes"]) == RECALL_ALGORITHMS
+    items = [item for group in catalog["groups"] for item in group["items"]]
+    assert len({item["id"] for item in items}) == len(items) == 6
+    daily = {item["id"]: item for item in items if "defaults" in item}
+    assert set(daily) == {"openrec_daily_recall", "openrec_daily_user_recall"}
+    for item in daily.values():
+        assert set(item["defaults"]["algorithms"]) <= set(item["algorithms"])
+    assert "query_title_emb" in daily["openrec_daily_recall"]["algorithms"]
+    assert "query_title_emb" not in daily["openrec_daily_recall"]["defaults"]["algorithms"]
 
 
 @pytest.mark.parametrize("path", [
@@ -158,3 +175,32 @@ def test_all_module_routes_are_included_in_openapi():
         "/api/models/training",
     ):
         assert path in paths
+
+
+@pytest.mark.parametrize("path", [
+    "/api/entities/users/id", "/api/serving-graph", "/api/airflow/dags",
+    "/api/recall/preview/hot?scene=home", "/api/models/features",
+    "/api/analytics/business?date_from=2026-01-01&date_to=2026-01-01",
+])
+def test_all_json_routes_report_upstream_timeouts(monkeypatch, path):
+    def slow(request, timeout):
+        raise TimeoutError("do not leak request internals")
+
+    monkeypatch.setenv("OPENREC_MODE", "cluster")
+    monkeypatch.setenv("AIRFLOW_PASSWORD", "fixture")
+    monkeypatch.setattr("urllib.request.urlopen", slow)
+    route, _, query = path.partition("?")
+    status, result = get(route, query.encode())
+    assert status == 504
+    assert result["detail"].endswith("timed out")
+    assert "internals" not in result["detail"]
+
+
+def test_invalid_experiment_fails_before_contacting_rec_server(monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("invalid experiment reached the upstream")
+
+    monkeypatch.setattr(RecServerClient, "current", unexpected)
+    status, body = get("/api/serving-graph", b"experiment=invalid-name")
+    assert status == 400
+    assert "experiment name" in body["detail"]

@@ -1,10 +1,17 @@
-# rec-console v0.2.3
+# rec-console v0.2.4
 
-Part of the OpenRec v0.2.3 source distribution.
+**Airflow 自动化** now brings DAG settings, schedules, runs, task logs and rollback
+into one page. Cluster users can browse by workflow type. Custom DAGs appear
+under **其他任务**. Existing `/api/airflow` and `/api/dag-configs` routes still work.
 
-- The Grafana proxy runs blocking network calls in a worker thread. The console remains responsive while the dashboard loads.
-- Preview the Hot and New boards by scene from the recall index page. The preview uses the authenticated serving reader and leaves exposure history unchanged.
-- Keep the live New index out of the release inventory and rollback targets. A published document count describes the offline snapshot. A Cluster preview also includes eligible live items.
-- Deploy with the matching rec-server and configure the same serving graph token on both services. Keep that token on the server.
+- The console and the OpenRec DAGs share the workflow catalog. Item and user
+  recall settings keep their independent release histories.
+- The seven pages share request handling and keyboard-accessible confirmation
+  dialogs. Feature selections stay with the selected model and ranking target.
+- JSON clients receive HTTP 504 for upstream timeouts and 502 for other
+  upstream failures. If activation loses its reply, check the pending model
+  against rank-engine before retrying.
 
-See the [component guide](README.md) for setup and configuration.
+Rebuild the console with the [OpenRec v0.2.4 distribution](https://github.com/open-rec/openrec/tree/v0.2.4).
+Keep the console history and DAG configuration volumes. Standalone continues
+to run without Airflow. See the [component guide](README.md) for configuration.

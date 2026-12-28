@@ -1,0 +1,57 @@
+.dag-layout { display: grid; grid-template-columns: minmax(260px, .72fr) minmax(0, 1.6fr); gap: 18px; margin-bottom: 18px; }
+.dag-list { max-height: max(540px, 78vh); overflow-y: auto; align-self: start; }
+.dag-list h2 { margin: 0; padding: 9px 16px; font-size: 11px; color: #606961; background: #eeede6; }
+.dag-detail { min-width: 0; align-self: start; overflow-wrap: anywhere; }
+.dag-detail .panel-title, .dag-detail .config-actions { gap: 10px; flex-wrap: wrap; }
+.dag-detail .entity-tabs { flex-wrap: wrap; }
+.dag-detail .entity-tabs button { font: inherit; font-size: 12px; }
+.dag-detail .notice { margin: 10px 17px; }
+.dag-detail button:disabled { opacity: .5; cursor: default; }
+.dag-detail .run[aria-expanded=true] { background: #f1f3e7; }
+.dag-trigger { margin: 12px 17px 16px; color: #59655d; font-size: 12px; }
+.dag-trigger summary { cursor: pointer; }
+.dag-trigger input { width: 100%; margin-top: 8px; }
+.dag-item { width: 100%; padding: 14px 16px; border: 0; border-bottom: 1px solid #e4e2db; background: transparent; display: flex; justify-content: space-between; align-items: center; text-align: left; cursor: pointer; }
+.dag-item:hover, .dag-item.active { background: #f1f3e7; }
+.dag-item.active { box-shadow: inset 3px 0 #a5c43a; }
+.dag-item span { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.dag-item strong { font-size: 13px; overflow-wrap: anywhere; }
+.dag-item small { font: 10px "DM Mono", monospace; color: #646965; overflow-wrap: anywhere; }
+.dag-item .state { flex-shrink: 0; margin-left: 6px; font-size: 10px; }
+.state, .run-state { border-radius: 12px; padding: 4px 7px; font: 8px "DM Mono", monospace; font-style: normal; text-transform: uppercase; }
+.state.running, .run-state.success { background: #e5efd9; color: #426126; }
+.state.paused, .run-state.failed { background: #f3dfda; color: #7e382f; }
+.run-state.running, .run-state.queued { background: #e3ebf4; color: #315875; }
+.run-list { padding: 0 17px 17px; }
+.run { width: 100%; min-height: 44px; display: grid; grid-template-columns: minmax(0,1fr) 150px 65px; gap: 12px; align-items: center; border: 0; border-top: 1px solid #e4e2db; background: transparent; text-align: left; cursor: pointer; }
+.run:hover { background: #f3f2ec; }
+.run code { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 11px "DM Mono", monospace; }
+.run span { color: #8c908d; font-size: 10px; }
+.task-drawer { margin: 0 17px 17px; border: 1px solid #deddd6; border-radius: 8px; overflow: hidden; }
+.task-row { width: 100%; min-height: 38px; padding: 0 12px; display: grid; grid-template-columns: 1fr 55px 70px; align-items: center; border: 0; border-top: 1px solid #e8e6df; background: transparent; text-align: left; cursor: pointer; }
+.task-row:hover { background: #f3f2ec; }
+.task-row code { font: 11px "DM Mono", monospace; }
+.task-row > span { color: #929692; font-size: 9px; }
+.task-log { max-height: 260px; margin: 0; padding: 14px; overflow: auto; background: #171b1a; color: #dce6d8; font: 11px/1.55 "DM Mono", monospace; white-space: pre-wrap; }
+.dag-detail .config-grid { min-width: 0; margin: 0; border: 0; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); }
+.dag-detail .config-grid fieldset { min-width: 0; grid-column: 1 / -1; flex-direction: column; margin: 0; border: 1px solid #d4d2ca; border-radius: 8px; display: flex; gap: 7px; align-items: stretch; }
+.dag-detail .config-grid legend { color: #626763; font-size: 10px; }
+.algorithm-order { min-height: 24px; justify-content: space-between; display: flex; align-items: center; gap: 4px; }
+.algorithm-order > span { display: flex; }
+.algorithm-order button { width: 22px; height: 22px; padding: 0; border: 1px solid #d4d2ca; background: #fff; cursor: pointer; }
+.dag-definition { border-top: 1px solid #deddd6; border-bottom: 1px solid #deddd6; background: #f7f6f0; }
+.dag-definition > .panel-title { min-height: 45px; }
+.dag-task-list { display: flex; gap: 8px; padding: 12px 16px; overflow-x: auto; }
+.dag-task-list button { flex: 0 0 195px; min-width: 0; padding: 10px 12px; border: 1px solid #d7d5cd; border-radius: 8px; background: #fff; text-align: left; cursor: pointer; }
+.dag-task-list button.active { border-color: #8faa30; box-shadow: 0 0 0 2px #dfff5050; }
+.dag-task-list strong, .dag-task-list small, .dag-task-list span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dag-task-list strong { font: 11px "DM Mono", monospace; }
+.dag-task-list small { margin-top: 6px; color: #858a86; font-size: 9px; }
+.dag-task-list span { margin-top: 8px; color: #73815f; font: 8px "DM Mono", monospace; }
+.dag-config-detail { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; border-top: 1px solid #deddd6; background: #deddd6; }
+.dag-config-detail > div { min-width: 0; padding: 13px 16px; background: #faf9f4; }
+.dag-config-detail strong { font-size: 10px; }
+.dag-config-detail pre { max-height: 240px; margin: 10px 0 0; padding: 12px; overflow: auto; border-radius: 7px; background: #171b1a; color: #dce6d8; font: 11px/1.55 "DM Mono", monospace; white-space: pre-wrap; }
+@media (max-width: 800px) { .dag-config-detail { grid-template-columns: 1fr; } }
+@media (max-width: 1050px) { .dag-layout { grid-template-columns: 1fr; } }
+@media (max-width: 620px) { .run { grid-template-columns: 1fr 70px; } .run span { display: none; } }

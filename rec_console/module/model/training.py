@@ -1,38 +1,34 @@
 """Training orchestration over registered rank capabilities and Airflow."""
 
-import json
 import os
-import urllib.error
-import urllib.request
 
 from rec_console.infrastructure.airflow_client import AirflowClient
+from rec_console.infrastructure.http import (
+    Timeout,
+    UpstreamError,
+    request_json,
+)
 
 
 class ModelTraining:
     def _request(self, base, path, payload=None):
-        request = urllib.request.Request(
-            base.rstrip("/") + path,
-            data=json.dumps(payload).encode() if payload is not None else None,
-            headers={"Content-Type": "application/json"},
-        )
+        health = path == "/health"
         try:
-            with urllib.request.urlopen(request, timeout=15) as response:
-                result = json.load(response)
-        except urllib.error.HTTPError as error:
-            if path == "/health" and error.code == 503:
-                result = json.load(error)
-                if result.get("data") is not None:
-                    return result["data"]
-                raise RuntimeError("rank health check failed") from error
-            if error.code == 422:
-                raise ValueError(
-                    json.load(error).get("detail", "invalid features")
-                ) from error
-            raise RuntimeError("service request failed") from error
-        except (OSError, ValueError) as error:
-            raise RuntimeError("service request failed: %s" % error) from error
-        if result.get("code") != 0:
-            raise RuntimeError(result.get("message", "rank request failed"))
+            result = request_json(
+                base.rstrip("/") + path,
+                method="POST" if payload is not None else "GET",
+                service="rank-engine" if health else "rec-algorithm",
+                payload=payload, timeout=Timeout.MODEL_METADATA,
+            )
+        except UpstreamError as error:
+            if (health and error.status == 503
+                    and error.payload.get("data") is not None):
+                return error.payload["data"]
+            if error.status == 422:
+                raise ValueError(str(error)) from error
+            raise
+        if result.get("code") != 0 or "data" not in result:
+            raise UpstreamError(result.get("message") or "rank request failed")
         return result["data"]
 
     def algorithm_request(self, path, payload=None):

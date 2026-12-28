@@ -4,7 +4,7 @@ from datetime import date
 
 from fastapi import APIRouter, HTTPException
 
-from rec_console.module.analytics.client import AnalyticsClient, AnalyticsError
+from rec_console.module.analytics.client import AnalyticsClient
 
 router = APIRouter()
 
@@ -21,9 +21,6 @@ def business_analytics(
         raise HTTPException(
             status_code=400, detail="date range must not exceed 366 days"
         )
-    try:
-        return AnalyticsClient().query(
-            date_from.isoformat(), date_to.isoformat(), scene.strip(), refresh
-        )
-    except AnalyticsError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+    return AnalyticsClient().query(
+        date_from.isoformat(), date_to.isoformat(), scene.strip(), refresh
+    )

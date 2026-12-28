@@ -1,7 +1,6 @@
 """HTTP routes for the monitor module."""
 
 import os
-import urllib.error
 import urllib.request
 
 from fastapi import APIRouter, HTTPException, Request
@@ -10,6 +9,7 @@ from fastapi.responses import Response
 
 from rec_console.config import console_config
 from rec_console.infrastructure.airflow_client import AirflowClient
+from rec_console.infrastructure.http import Timeout, fetch
 from rec_console.module.recall.service import create_manager
 from rec_console.module.serving.service import ServingGraphStore
 
@@ -42,7 +42,8 @@ def health():
             manager.client.close()
 
 
-@router.api_route("/grafana/{path:path}", methods=["GET", "POST"])
+@router.get("/grafana/{path:path}")
+@router.post("/grafana/{path:path}")
 async def grafana_proxy(path: str, request: Request):
     """
     Expose Grafana through the console origin so remote browsers never use
@@ -68,28 +69,10 @@ async def grafana_proxy(path: str, request: Request):
 
 
 def _fetch_grafana(upstream):
-    try:
-        with urllib.request.urlopen(upstream, timeout=30) as result:
-            headers = {
-                name: value
-                for name, value in result.headers.items()
-                if name.lower()
-                in ("content-type", "cache-control", "location")
-            }
-            return Response(
-                result.read(), status_code=result.status, headers=headers
-            )
-    except urllib.error.HTTPError as error:
-        return Response(
-            error.read(),
-            status_code=error.code,
-            media_type=error.headers.get_content_type(),
-        )
-    except TimeoutError as error:
-        raise HTTPException(
-            status_code=504, detail="Grafana timed out"
-        ) from error
-    except urllib.error.URLError as error:
-        raise HTTPException(
-            status_code=502, detail="Grafana is unavailable: %s" % error
-        ) from error
+    result = fetch(upstream, service="Grafana", timeout=Timeout.GRAFANA)
+    headers = {
+        name: value
+        for name, value in (result.headers or {}).items()
+        if name.lower() in ("content-type", "cache-control", "location")
+    }
+    return Response(result.body, status_code=result.status, headers=headers)

@@ -11,7 +11,7 @@ from rec_console.module.recall.schemas import (
     SwitchRequest,
 )
 from rec_console.module.recall.service import create_manager
-from rec_console.module.serving.service import RecServerClient, RecServerError
+from rec_console.module.serving.service import RecServerClient
 
 router = APIRouter()
 
@@ -71,7 +71,4 @@ def preview(
     size: int = Query(10, ge=1, le=100),
 ):
     """Read online candidates without ranking or recording exposure."""
-    try:
-        return RecServerClient().preview_recall(channel, scene, size)
-    except RecServerError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+    return RecServerClient().preview_recall(channel, scene, size)

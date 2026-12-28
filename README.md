@@ -10,7 +10,7 @@ Inspect recommendations, look up users and items, and edit the serving graph in 
 OpenRec console. Cluster mode also lets you schedule Airflow jobs, explore analytics,
 publish retrieval indexes and roll back ranking models.
 
-[OpenRec quick start](https://github.com/open-rec/openrec#quick-start) · [Configuration](#configuration) · [Development](#development-and-test) · [v0.2.3 release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md) · [Ask a question](https://github.com/open-rec/openrec/discussions/categories/q-a)
+[OpenRec quick start](https://github.com/open-rec/openrec#quick-start) · [Configuration](#configuration) · [Development](#development-and-test) · [v0.2.4 release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md) · [Ask a question](https://github.com/open-rec/openrec/discussions/categories/q-a)
 
 > The console can change live serving behavior and has no built-in user authentication.
 > Keep port `8095` on a trusted network and replace the example `SERVING_GRAPH_TOKEN`
@@ -40,10 +40,18 @@ Publishing always assembles and submits one complete graph snapshot. The server 
 classes and DAG structure before atomically switching new requests; the console records the accepted
 snapshot for explicit rollback.
 
-The DAG module integrates with Airflow 3 through its authenticated public REST API. It lists DAGs,
-pauses or enables them, triggers runs, shows DagRun/TaskInstance state and task logs, and never uses
-the Docker socket. The daily recall editor publishes validated, versioned JSON consumed by the
-read-only Airflow DAG template and supports configuration rollback.
+**Airflow 自动化** groups workflows by daily recall, model training, rollback and cluster maintenance.
+DAGs without a built-in category appear under **其他任务**. Select a workflow to inspect dependencies,
+run history, task attempts and logs, or to pause, enable and trigger it. An empty trigger uses the
+DAG defaults. Supply a JSON object under **运行参数** to override individual run parameters.
+
+For daily item or user recall, select **每日召回 → 物品召回 / 用户召回 → 调度配置** to edit the
+algorithm order, schedule, default revision, retention and retries. Each DAG has its own publication
+history and rollback. The editors remain available if Airflow is unreachable. A saved configuration
+with a pending reparse takes effect when Airflow next parses its read-only template.
+
+The console uses Airflow 3's authenticated public REST API. The existing `airflow` and `dag`
+capabilities still guard execution and configuration endpoints respectively.
 
 ```text
 POST /api/recall/releases/prepare
@@ -54,6 +62,7 @@ GET  /api/recall/releases/{algorithm}
 GET  /api/recall/preview/{hot|new}?scene=scene_0&size=10
 
 GET   /api/airflow/dags
+GET   /api/airflow/dags/{dag_id}
 PATCH /api/airflow/dags/{dag_id}
 POST  /api/airflow/dags/{dag_id}/runs
 GET   /api/airflow/dags/{dag_id}/runs
@@ -95,7 +104,7 @@ docker compose -f docker-compose.standalone.yml up -d --build --wait
 ```
 
 `OPENREC_MODE=standalone` keeps monitoring, entity diagnostics, and Serving Graph enabled. Recall
-index management, offline DAG, data analysis, Airflow automation, and Rank Model remain visible as
+index management, data analysis, Airflow automation, and Rank Model remain visible as
 disabled cluster-only modules. The same capability checks protect their backend APIs. Entity
 diagnostics retain the shared online Redis query path through rec-server in both modes.
 
@@ -175,22 +184,91 @@ rec_console/
 │   ├── recall/       # Recall index preparation, activation and rollback
 │   ├── entities/     # Online entity diagnostics
 │   ├── serving/      # Serving graphs, routing and experiments
-│   ├── dag/          # Versioned offline DAG configuration
 │   ├── monitor/      # Dependency health and Grafana proxy
 │   ├── analytics/    # Business analytics queries
-│   ├── airflow/      # DAG execution, task state and logs
+│   ├── airflow/      # Versioned DAG configuration, execution, task state and logs
 │   └── model/        # Features, training and model releases
 ├── config/           # Settings, capabilities, middleware and shared config schemas
-└── infrastructure/   # Shared Airflow client and publication lock
+└── infrastructure/   # HTTP transport, Airflow client and publication lock
 ```
 
 Each business module owns its `router.py` and, where needed, `schemas.py`.
 Implementation files follow the module's responsibilities: small modules use a
 client or service, while model management separates training from releases.
-Airflow management reads configuration through the DAG service; monitoring uses
-module services for dependency checks. Shared packages must not import business
+The Airflow module owns `dag_config.py` and both sets of HTTP routes. Monitoring
+uses module services for dependency checks. Shared packages must not import business
 modules. Add common helpers only when there is an actual shared responsibility.
 Tests import implementations from their owning packages.
+
+### Upstream calls
+
+Use `rec_console/infrastructure/http.py` for upstream HTTP requests. `request_json`
+handles encoding, response parsing and transport errors. The business clients
+own service paths, authentication and response envelopes. Grafana uses `fetch`
+in a worker thread so the proxy can return binary content, the upstream status
+and selected response headers. Elasticsearch retains its native client.
+
+| Operation | Socket timeout in seconds |
+|---|---:|
+| rec-server graph, recall preview and entity queries | 5 |
+| Airflow token request and API request | 10 and 15 |
+| Model metadata and feature validation | 15 |
+| rank-engine current model and model activation | 10 and 60 |
+| Grafana proxy | 30 |
+| Spark business analytics | 7200 |
+
+The JSON APIs report timeouts as HTTP 504. A connection failure, invalid upstream
+JSON or an unhandled upstream rejection returns HTTP 502. The console health
+check reports missing dependencies as HTTP 503. Feature validation failures
+remain HTTP 400, and rank-engine can return diagnostic data when unhealthy.
+
+The client does not automatically retry writes. After a model activation times
+out, inspect the pending release and runtime status. The next read reconciles
+the intended version with rank-engine. A DAG configuration already saved to disk
+remains published if Airflow cannot reparse the file immediately.
+
+## Frontend layout
+
+`frontend/src/main.tsx` mounts React. `App.tsx` registers the seven pages and uses
+`GET /api/config` to select the first enabled page. The backend still enforces the
+capability checks. Put page logic and page-specific types under `airflow/`, `analytics/`,
+`entities/`, `model/`, `monitor/`, `recall/` or `serving/`.
+
+- `shared/api.ts` handles JSON requests, empty responses, network failures and FastAPI
+  validation errors. Use `useResource` for reads that should be cancelled on navigation.
+- `shared/Page.tsx` provides page headers, refresh buttons and status or error messages.
+- In Cluster, `GET /api/config` includes a versioned `catalog` alongside `mode` and
+  `features`. The Airflow and recall pages use it for workflow groups, algorithm labels,
+  input bounds and managed indexes. Standalone omits the catalog.
+
+The backend bundles `rec_console/config/workflows.json` for independent builds. To
+change this file, edit `cluster/airflow/dags/openrec_workflows/catalog.json` in the
+sibling `openrec` repository, then run `python3 cluster/airflow/publish_catalog.py`
+from that repository and include the generated JSON in the console change. The
+published settings for each DAG remain separate from the catalog.
+
+### Editing and confirming changes
+
+The Serving Graph page composes `ExperimentPanel`, `GraphCanvas` and `NodeEditor`.
+`useServingGraph` coordinates the selected experiment and published snapshot.
+`draft.ts` applies node edits, presets and timeout validation. Changes are local
+until publication. Switching experiments clears the current snapshot.
+
+The Rank Model page separates the feature catalog, training form, feature
+selection, recent runs and online deployment. `useTrainingDraft` keeps selections
+by model and target. `useModels` refreshes the run list ten seconds after the
+last request completes while training is visible. Opening deployment refreshes
+versions and runtime state. Both page modules keep their API paths in `client.ts`.
+
+Use `Field`, `NumberField` and `DataTable` from `shared/Controls.tsx` for forms and
+tables. Numeric fields use native validation. Each table has an accessible name
+and column headings. `shared/controls.css` supplies focus, error and overflow styles.
+
+Call `useConfirm` before changing an online version, enabling or disabling an
+experiment or schedule, deleting an experiment, publishing DAG settings or
+discarding a changed DAG configuration. Show the target and the effect in the
+dialog. Focus starts on Cancel. Escape and Cancel return to the original control
+without issuing a write.
 
 ## Development and test
 
@@ -239,6 +317,7 @@ Build or run the React/TypeScript frontend separately:
 ```shell
 cd frontend
 npm ci
+npm test
 npm run build
 npm run dev
 ```

@@ -2,13 +2,17 @@
 
 import json
 import os
-import urllib.error
 import urllib.parse
-import urllib.request
 from datetime import datetime, timezone
 
+from rec_console.infrastructure.http import (
+    Timeout,
+    UpstreamError,
+    request_json,
+)
 
-class AirflowError(RuntimeError):
+
+class AirflowError(UpstreamError):
     pass
 
 
@@ -41,7 +45,7 @@ class AirflowClient:
     def reparse(self, dag_id):
         dag = self.dag(dag_id)
         token = dag.get("file_token")
-        if not token:
+        if not isinstance(token, str) or not token:
             raise AirflowError("Airflow DAG has no file token: %s" % dag_id)
         return self.request(
             "PUT", "/api/v2/parseDagFile/%s" % self._quote(token)
@@ -88,49 +92,24 @@ class AirflowClient:
         return self.request("GET", path)
 
     def request(self, method, path, payload=None):
-        token = self._token()
-        data = json.dumps(payload).encode() if payload is not None else None
-        request = urllib.request.Request(
-            self.base_url + path,
-            data=data,
-            method=method,
-            headers={
-                "Authorization": "Bearer " + token,
-                "Content-Type": "application/json",
-            },
+        return request_json(
+            self.base_url + path, service="Airflow", method=method,
+            headers={"Authorization": "Bearer " + self._token()},
+            timeout=Timeout.AIRFLOW_API, payload=payload,
+            error_type=AirflowError, allow_empty=True,
+            require_object="/logs/" not in path,
         )
-        try:
-            with urllib.request.urlopen(request, timeout=15) as response:
-                body = response.read().decode()
-                return json.loads(body) if body else {}
-        except urllib.error.HTTPError as error:
-            detail = error.read().decode(errors="replace")
-            raise AirflowError(
-                "Airflow returned HTTP %s: %s" % (error.code, detail)
-            ) from error
-        except OSError as error:
-            raise AirflowError("Airflow is unavailable: %s" % error) from error
 
     def _token(self):
         password = self.password or self._password_from_file()
-        request = urllib.request.Request(
-            self.base_url + "/auth/token",
-            data=json.dumps(
-                {"username": self.username, "password": password}
-            ).encode(),
-            method="POST",
-            headers={"Content-Type": "application/json"},
+        result = request_json(
+            self.base_url + "/auth/token", service="Airflow authentication",
+            method="POST", timeout=Timeout.AIRFLOW_AUTH,
+            payload={"username": self.username, "password": password},
+            error_type=AirflowError, sensitive=True,
         )
-        try:
-            with urllib.request.urlopen(request, timeout=10) as response:
-                token = json.loads(response.read().decode()).get(
-                    "access_token"
-                )
-        except (OSError, ValueError) as error:
-            raise AirflowError(
-                "Airflow authentication failed: %s" % error
-            ) from error
-        if not token:
+        token = result.get("access_token")
+        if not isinstance(token, str) or not token:
             raise AirflowError(
                 "Airflow authentication returned no access token"
             )

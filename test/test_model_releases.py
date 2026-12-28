@@ -299,3 +299,24 @@ def test_retry_pending_rollback_does_not_flip_back(tmp_path, monkeypatch):
         store.rollback("global")
     assert store.rollback("global")["active_version"] == "a"
     assert len(list((store.data_root / "item/history").glob("*.json"))) == 3
+
+
+def test_missing_activation_acknowledgement_preserves_intent(tmp_path):
+    import io
+    from unittest.mock import patch
+
+    import pytest
+
+    artifact(tmp_path, "home", "v1")
+    store = ModelReleaseStore(tmp_path, tmp_path / "data")
+    expected = "/models/releases/item/home/v1/lr.pth"
+    replies = [io.BytesIO(b"{}"), io.BytesIO(json.dumps({
+        "status": "success", "data": {"target_type": "item", "path": expected},
+    }).encode())]
+    with patch("urllib.request.urlopen", side_effect=replies) as send:
+        with pytest.raises(RuntimeError, match="reconciliation"):
+            store.publish("home", "v1")
+        assert (store.data_root / "item/pending.json").exists()
+        assert store.list("global")["active_version"] == "v1"
+        assert [call.kwargs["timeout"] for call in send.call_args_list] == [60, 10]
+        assert json.loads(send.call_args_list[0].args[0].data)["model"] == expected

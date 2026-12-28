@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "limits": {
+    "max_index_versions": [
+      2,
+      10
+    ],
+    "retries": [
+      0,
+      10
+    ],
+    "retry_delay_minutes": [
+      1,
+      60
+    ]
+  },
+  "indexes": {
+    "hot": "热门召回",
+    "new": "新品召回",
+    "item-cf-i2i": "ItemCF I2I 召回",
+    "content-i2i": "内容 I2I 召回",
+    "user-cf-u2i": "UserCF U2I 召回",
+    "item-search": "Item BM25 全文检索",
+    "user-search": "User BM25 全文检索",
+    "user-cf-u2u": "UserCF U2U",
+    "content-u2u": "Content U2U",
+    "user-als-u2u": "User ALS U2U",
+    "query-title-emb": "全局标题向量索引"
+  },
+  "groups": [
+    {
+      "title": "每日召回",
+      "items": [
+        {
+          "id": "openrec_daily_recall",
+          "name": "物品召回",
+          "algorithms": {
+            "hot": "热门召回",
+            "new": "新品召回",
+            "item_cf_i2i": "ItemCF I2I 召回",
+            "content_i2i": "内容 I2I 召回",
+            "user_cf_u2i": "UserCF U2I 召回",
+            "item_seq_emb": "Item Sequence Embedding 召回",
+            "text_search": "BM25 全文检索",
+            "query_title_emb": "标题向量召回（vLLM）"
+          },
+          "defaults": {
+            "default_revision": "r001",
+            "max_index_versions": 2,
+            "retries": 1,
+            "retry_delay_minutes": 5,
+            "schedule": "0 2 * * *",
+            "algorithms": [
+              "hot",
+              "new",
+              "item_cf_i2i",
+              "content_i2i",
+              "user_cf_u2i",
+              "item_seq_emb",
+              "text_search"
+            ]
+          }
+        },
+        {
+          "id": "openrec_daily_user_recall",
+          "name": "用户召回",
+          "algorithms": {
+            "user_cf_u2u": "UserCF U2U 召回",
+            "content_u2u": "内容 U2U 召回",
+            "user_als_u2u": "User ALS U2U 召回",
+            "text_search": "BM25 全文检索"
+          },
+          "defaults": {
+            "default_revision": "r001",
+            "max_index_versions": 2,
+            "retries": 1,
+            "retry_delay_minutes": 5,
+            "schedule": "30 2 * * *",
+            "algorithms": [
+              "user_cf_u2u",
+              "content_u2u",
+              "user_als_u2u",
+              "text_search"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "模型训练",
+      "items": [
+        {
+          "id": "openrec_rank_model",
+          "name": "排序模型训练与评估"
+        }
+      ]
+    },
+    {
+      "title": "版本回滚",
+      "items": [
+        {
+          "id": "openrec_recall_rollback",
+          "name": "召回索引回滚",
+          "rollback": true,
+          "requires_algorithm": true
+        },
+        {
+          "id": "openrec_rank_model_rollback",
+          "name": "排序模型回滚",
+          "rollback": true
+        }
+      ]
+    },
+    {
+      "title": "集群维护",
+      "items": [
+        {
+          "id": "openrec_cluster_bootstrap",
+          "name": "集群启动检查"
+        }
+      ]
+    }
+  ]
+}

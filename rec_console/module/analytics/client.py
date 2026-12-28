@@ -1,14 +1,17 @@
 """Cached client for Spark-backed business analytics."""
 
-import json
 import os
 import threading
 import time
-import urllib.error
-import urllib.request
+
+from rec_console.infrastructure.http import (
+    Timeout,
+    UpstreamError,
+    request_json,
+)
 
 
-class AnalyticsError(RuntimeError):
+class AnalyticsError(UpstreamError):
     pass
 
 
@@ -25,33 +28,30 @@ class AnalyticsClient:
             "ANALYTICS_CACHE_SECONDS", "300"))
 
     def query(self, date_from, date_to, scene="", refresh=False):
-        key = (date_from, date_to, scene)
-        now = time.monotonic()
-        cached = self._cache.get(key)
-        if cached and not refresh and now - cached[0] < self.ttl:
-            return dict(cached[1], cached=True)
-        payload = json.dumps({"date_from": date_from, "date_to": date_to,
-                              "scene": scene}).encode()
-        request = urllib.request.Request(
-            self.runner_url + "/jobs/analytics", data=payload,
-            headers={"Content-Type": "application/json"}, method="POST")
-        with self._lock:
+        key = (self.runner_url, date_from, date_to, scene)
+
+        def cached_result():
             cached = self._cache.get(key)
-            if cached and not refresh and time.monotonic() - \
-                    cached[0] < self.ttl:
+            if (not refresh and cached
+                    and time.monotonic() - cached[0] < self.ttl):
                 return dict(cached[1], cached=True)
-            try:
-                with urllib.request.urlopen(request, timeout=7200) as response:
-                    result = json.loads(response.read())
-            except urllib.error.HTTPError as error:
-                detail = error.read().decode(errors="replace")
-                raise AnalyticsError(
-                    "analytics job failed: %s" % detail) from error
-            except (urllib.error.URLError, json.JSONDecodeError) as error:
-                raise AnalyticsError(
-                    "analytics runner is unavailable: %s" % error) from error
+            return None
+
+        if cached := cached_result():
+            return cached
+        with self._lock:
+            if cached := cached_result():
+                return cached
+            result = request_json(
+                self.runner_url + "/jobs/analytics", method="POST",
+                service="analytics runner", timeout=Timeout.SPARK_ANALYTICS,
+                payload={"date_from": date_from,
+                         "date_to": date_to, "scene": scene},
+                error_type=AnalyticsError,
+            )
             analytics = result.get("analytics")
-            if result.get("status") != "success" or not analytics:
+            if (result.get("status") != "success"
+                    or not isinstance(analytics, dict) or not analytics):
                 raise AnalyticsError(
                     "analytics runner returned an invalid result")
             self._cache[key] = (time.monotonic(), analytics)
