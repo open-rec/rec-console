@@ -88,6 +88,7 @@ export default function OnlineExperiments() {
   const [newName, rename] = useState("");
   const confirm = useConfirm();
   const { data, error, loading } = useResource<Catalog>(root, refresh);
+  const sync = data?.replicaSync;
   const rows = data?.experiments ?? [];
   const row = rows.find((r) => r.plan.ab_id === selected) ?? rows[0];
   const id = row?.plan.ab_id;
@@ -191,6 +192,13 @@ export default function OnlineExperiments() {
         ))}
       </div>
       <Notice error={failure || error} message={message} />
+      {sync && (
+        <div className={sync.matched === sync.total ? "ab-replicas" : "ab-warning"} role="status">
+          实验计划已同步至 {sync.matched}/{sync.total} 个推荐实例
+          {sync.unavailable > 0 && `，其中 ${sync.unavailable} 个实例无法连接`}
+          {sync.matched < sync.total && "。请刷新确认全部实例同步后再开始采样。"}
+        </div>
+      )}
       {data && !data.synced && (
         <div className="ab-warning">
           服务端与已保存的计划不一致。检查实例及 Runtime 后，可在实验管理中恢复。

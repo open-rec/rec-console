@@ -1,6 +1,6 @@
-# rec-console v0.2.5
+# rec-console v0.2.6
 
-- Manage experiments, audiences, traffic and Runtime versions under **在线AB实验**. Compare groups and review saved report batches before promotion.
-- Add entity-specific search and improve recall, ranking, analytics and monitoring diagnostics. Persist the console data directory before upgrading.
+- Store publication history and experiment state in SQLite on Standalone and shared PostgreSQL on Cluster. Serialize concurrent publications and import legacy JSON on first use.
+- Expose metadata readiness and show how many servers have applied an experiment plan. Check delivery across all configured outboxes before promotion.
 
-For deployment and rollback, follow the [OpenRec v0.2.5 release notes](https://github.com/open-rec/openrec/blob/v0.2.5/RELEASE_NOTES.md).
+For deployment and rollback, follow the [OpenRec v0.2.6 release notes](https://github.com/open-rec/openrec/blob/v0.2.6/RELEASE_NOTES.md).

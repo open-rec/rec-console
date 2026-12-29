@@ -3,6 +3,7 @@
 from fastapi import APIRouter, HTTPException
 
 from rec_console.config.schemas import ConfigRollbackRequest
+from rec_console.infrastructure import metadata
 from rec_console.module.serving.schemas import (
     ServingGraphExperimentRequest,
     ServingGraphExperimentStateRequest,
@@ -15,6 +16,7 @@ router = APIRouter()
 
 
 @router.get("/api/serving-graph")
+@metadata.serialized
 def serving_graph(experiment: str = "default"):
     try:
         return ServingGraphStore().current(experiment)
@@ -23,6 +25,7 @@ def serving_graph(experiment: str = "default"):
 
 
 @router.post("/api/serving-graph/publish")
+@metadata.serialized
 def publish_serving_graph(request: ServingGraphPublishRequest):
     try:
         return ServingGraphStore().publish(request.graph, request.experiment)
@@ -33,6 +36,7 @@ def publish_serving_graph(request: ServingGraphPublishRequest):
 
 
 @router.post("/api/serving-graph/rollback")
+@metadata.serialized
 def rollback_serving_graph(request: ConfigRollbackRequest):
     try:
         return ServingGraphStore().rollback(
@@ -45,6 +49,7 @@ def rollback_serving_graph(request: ConfigRollbackRequest):
 
 
 @router.put("/api/serving-graph/routing")
+@metadata.serialized
 def configure_serving_graph_routing(request: ServingGraphRoutingRequest):
     return ServingGraphStore().client.configure_routing(
         request.model_dump()
@@ -52,11 +57,13 @@ def configure_serving_graph_routing(request: ServingGraphRoutingRequest):
 
 
 @router.post("/api/serving-graph/experiments")
+@metadata.serialized
 def create_serving_graph_experiment(request: ServingGraphExperimentRequest):
     return ServingGraphStore().client.create_experiment(request.name)
 
 
 @router.put("/api/serving-graph/experiments/{experiment}/enabled")
+@metadata.serialized
 def set_serving_graph_experiment_enabled(
     experiment: str, request: ServingGraphExperimentStateRequest
 ):
@@ -69,5 +76,6 @@ def set_serving_graph_experiment_enabled(
 
 
 @router.delete("/api/serving-graph/experiments/{experiment}")
+@metadata.serialized
 def delete_serving_graph_experiment(experiment: str):
     return ServingGraphStore().client.delete_experiment(experiment)

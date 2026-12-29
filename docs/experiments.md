@@ -4,8 +4,8 @@
 
 **在线AB实验** includes experiment management, audience and traffic rules, Runtime plans
 and effect reports. Create an experiment with two enabled Runtime references. Each revision
-stores the effective graphs and their checksums. The console keeps a single-writer registry
-under `REC_CONSOLE_DATA_DIR/experiments`. Use `GET /api/experiments` to check live IDs and
+stores the effective graphs and their checksums. The console serializes registry writes through a local lock in Standalone and a
+PostgreSQL advisory lock in Cluster. See [metadata storage](deployment.md#metadata-storage). Use `GET /api/experiments` to check live IDs and
 `POST /api/experiments/{ab_id}/reports?revision=1` to recompute a report. Standalone is
 diagnostic. Cluster uses the analytics runner and requires explicit approval for scoped promotion.
 

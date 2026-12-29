@@ -38,6 +38,7 @@ export type Catalog = {
   routing: Routing;
   active: string[];
   synced: boolean;
+  replicaSync?: { matched: number; total: number; unavailable: number } | null;
   runtimes: Record<string, { enabled: boolean; checksum: string; version: string }>;
 };
 export type Report = {

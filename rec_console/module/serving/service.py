@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from urllib.parse import quote, urlencode
 
 from rec_console.config import data_directory
+from rec_console.infrastructure import metadata
 from rec_console.infrastructure.http import (
     Timeout,
     UpstreamError,
@@ -68,6 +69,9 @@ class RecServerClient:
         if experiment:
             headers["X-Ab-Experiment"] = experiment
         prepare = method == "PUT" and path.endswith(("/plans", "/routing"))
+        prepare = prepare or (
+            method == "POST" and path == "/internal/serving-graph"
+            and experiment == "default")
         result = request_json(
             self.base_url + path, service="rec-server serving graph",
             method=method, payload=body, headers=headers,
@@ -98,7 +102,8 @@ class ServingGraphStore:
             runtime if experiment == "default" else self.client.current()
         )
         current_path = experiment_root / "current.json"
-        current = self._read(current_path) if current_path.exists() else {}
+        current = self._read(current_path) if metadata.exists(
+            current_path) else {}
         if not current and runtime.get("graph"):
             current = {
                 "version": runtime.get("version") or "classpath-default",
@@ -140,7 +145,7 @@ class ServingGraphStore:
             if experiment not in (overview.get("experiments") or {}):
                 current_path = self._experiment_root(
                     experiment) / "current.json"
-                if not current_path.exists():
+                if not metadata.exists(current_path):
                     raise ValueError(
                         "experiment does not exist in runtime "
                         "or console history: %s" % experiment
@@ -158,13 +163,14 @@ class ServingGraphStore:
 
     def rollback(self, version=None, experiment="default"):
         experiment_root = self._experiment_root(experiment)
-        current = self._read(experiment_root / "current.json") if (
-            experiment_root / "current.json").exists() else {}
+        current_path = experiment_root / "current.json"
+        current = self._read(current_path) if metadata.exists(
+            current_path) else {}
         candidates = [item for item in self.history(
             experiment) if item["version"] != current.get("version")]
         target = version or (candidates[0]["version"] if candidates else None)
         path = experiment_root / "history" / (str(target) + ".json")
-        if not target or not path.exists():
+        if not target or not metadata.exists(path):
             raise ValueError(
                 "serving graph rollback target is not retained: %s" % target)
         release = self._read(path)
@@ -179,11 +185,9 @@ class ServingGraphStore:
 
     def history(self, experiment="default"):
         directory = self._experiment_root(experiment) / "history"
-        if not directory.exists():
-            return []
         return [
             self._read(path) for path in sorted(
-                directory.glob("*.json"),
+                metadata.documents(directory, "*.json"),
                 reverse=True)[
                 :20]]
 
@@ -240,11 +244,12 @@ class ServingGraphStore:
 
     @staticmethod
     def _read(path):
-        with open(path, encoding="utf-8") as source:
-            return json.load(source)
+        return metadata.read(path)
 
     @staticmethod
     def _write(path, value):
+        if metadata.url():
+            return metadata.write(path, value)
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_suffix(path.suffix + ".tmp")
         with open(temporary, "w", encoding="utf-8") as target:

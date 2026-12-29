@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from rec_console.config import data_directory
+from rec_console.infrastructure import metadata
 from rec_console.infrastructure.http import Timeout, request_json
 from rec_console.infrastructure.release_lock import release_lock
 
@@ -66,7 +67,8 @@ class ModelReleaseStore:
                 if item.get("gate", {}).get("passed")
             }
             history = self.data_root / target_type / "history"
-            for path in sorted(history.glob("*.json"), reverse=True):
+            files = metadata.documents(history, "*.json")
+            for path in sorted(files, reverse=True):
                 entry = self._read(path)
                 if not entry or entry.get("status") != "active":
                     continue
@@ -114,7 +116,7 @@ class ModelReleaseStore:
             self._load(scene, manifest)
         except ActivationRejected:
             if not pending:
-                path.unlink()
+                metadata.remove(path)
             raise
         if self._reconcile(target_type):
             raise RuntimeError("activation pending runtime confirmation")
@@ -152,7 +154,7 @@ class ModelReleaseStore:
             filename = release["activated_at"].replace(":", "-") + ".json"
             self._write(root / "history" / filename, release)
             self._write(root / "current.json", release)
-            path.unlink()
+            metadata.remove(path)
         except (OSError, RuntimeError, json.JSONDecodeError):
             return intent
         return None
@@ -326,12 +328,14 @@ class ModelReleaseStore:
     @staticmethod
     def _read(path):
         try:
-            return json.loads(path.read_text())
+            return metadata.read(path)
         except FileNotFoundError:
             return None
 
     @staticmethod
     def _write(path, value):
+        if metadata.url():
+            return metadata.write(path, value)
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = None
         try:

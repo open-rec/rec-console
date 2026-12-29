@@ -31,6 +31,21 @@ uses module services for dependency checks. Shared packages must not import busi
 modules. Add common helpers only when there is an actual shared responsibility.
 Tests import implementations from their owning packages.
 
+### Publication and recovery
+
+Standalone stores console metadata in SQLite on its own volume and serializes local
+publications with a file lock. The server has a separate runtime snapshot. Cluster
+uses PostgreSQL for shared metadata and advisory locking across console processes.
+Keep the same database and credentials on every replica. The readiness route
+`/ready` checks the metadata backend before the gateway admits traffic.
+
+In replicated Cluster deployments, use the gateway for runtime and model operations.
+`OPENREC_FACT_REPLICAS` lists individual server addresses so the report can check
+each durable outbox. The experiment catalog also compares the applied plan generation
+on these addresses and returns matched, total and unavailable counts in `replicaSync`.
+A failed probe or delivery gap requires investigation before
+promotion. See the [application recovery guide](https://github.com/open-rec/openrec/blob/master/docs/reliability.md).
+
 ### Upstream calls
 
 Use `rec_console/infrastructure/http.py` for upstream HTTP requests. `request_json`

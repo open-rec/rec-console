@@ -18,7 +18,7 @@ from rec_console.module.recall.router import router as recall_router
 from rec_console.module.serving.experiments import router as experiments_router
 from rec_console.module.serving.router import router as serving_router
 
-app = FastAPI(title="OpenRec Console", version="0.2.5")
+app = FastAPI(title="OpenRec Console", version="0.2.6")
 app.middleware("http")(reject_disabled_features)
 
 

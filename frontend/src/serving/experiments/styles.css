@@ -142,3 +142,8 @@
   cursor: pointer;
   padding: 9px 14px;
 }
+
+.online .ab-replicas {
+  margin: 8px 0;
+  font-size: 13px;
+}
