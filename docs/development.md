@@ -37,7 +37,7 @@ pre-commit; reinstall hooks if that environment moves. New clones must install
 the hooks themselves because Git does not distribute installed hooks.
 
 The CI `Python style` job runs the same checks over all application Python files
-on pull requests and pushes to `master` and `release/**`. Configure this check as
+on pull requests and pushes to `release/**`. Configure this check as
 required in the remote branch protection/ruleset to block noncompliant merges.
 Local hooks can be bypassed; CI reports failures after a push and cannot reject
 the push itself. Frontend checks remain in the separate frontend build job.
