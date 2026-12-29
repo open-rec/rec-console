@@ -8,6 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
 from rec_console.config import console_config
+from rec_console.infrastructure import metadata
 from rec_console.infrastructure.airflow_client import AirflowClient
 from rec_console.infrastructure.http import Timeout, fetch
 from rec_console.module.recall.service import create_manager
@@ -16,8 +17,22 @@ from rec_console.module.serving.service import ServingGraphStore
 router = APIRouter()
 
 
+@router.get("/ready")
+def ready():
+    """Limit frequent load balancer probes to this replica and its registry."""
+    if metadata.url():
+        try:
+            with metadata.connection() as db:
+                db.execute(
+                    "SELECT 1 FROM openrec_documents LIMIT 1").fetchone()
+        except Exception as error:
+            raise HTTPException(503, detail="Metadata unavailable") from error
+    return {"status": "ok"}
+
+
 @router.get("/health")
 def health():
+    ready()
     config = console_config()
     manager = create_manager() if config["features"]["recall"] else None
     try:

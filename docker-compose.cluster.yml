@@ -7,6 +7,9 @@ services:
     hostname: rec-console
     restart: unless-stopped
     environment:
+      OPENREC_METADATA_URL: ${OPENREC_METADATA_URL:-postgresql://postgresql:5432/openrec}
+      PGUSER: ${OPENREC_METADATA_USER:-openrec}
+      PGPASSWORD: ${OPENREC_METADATA_PASSWORD:-openrec-dev-change-me}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-Qwen/Qwen3-Embedding-0.6B}
       EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-1024}
       OPENREC_MODE: cluster

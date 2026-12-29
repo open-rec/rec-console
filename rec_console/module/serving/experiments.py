@@ -1,5 +1,6 @@
 """Experiment registry. Only confirmed snapshots serve traffic."""
 
+import os
 import secrets
 import threading
 import time
@@ -11,9 +12,11 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from rec_console.infrastructure import metadata
 from rec_console.module.analytics.client import AnalyticsClient
 from rec_console.module.serving.metrics import compare, standalone
 from rec_console.module.serving.service import (
+    RecServerClient,
     RecServerError,
     ServingGraphStore,
 )
@@ -142,6 +145,47 @@ def view(row):
         "revisions": [*row["history"], str(row["plan"]["revision"])]}
 
 
+def replica_urls():
+    peers = os.getenv("OPENREC_FACT_REPLICAS", "").split(",")
+    urls = {base.strip().rstrip("/") for base in peers}
+    return sorted(urls - {""})
+
+
+def replica_sync(catalog):
+    """Compare published plans with the plans on each replica."""
+    urls = replica_urls()
+    if not urls:
+        return None
+    matched = unavailable = 0
+    for base in urls:
+        try:
+            actual = RecServerClient(base, timeout=1)._request(
+                "GET", ROOT + "plans")
+        except RecServerError:
+            unavailable += 1
+        else:
+            matched += int(actual == catalog)
+    return dict(total=len(urls), matched=matched, unavailable=unavailable)
+
+
+def delivery(client):
+    # A load-balanced GET only observes one replica's durable outbox.
+    urls = replica_urls()
+    if not urls:
+        return client._request("GET", ROOT + "facts")
+    results = [RecServerClient(base)._request("GET", ROOT + "facts")
+               for base in urls]
+    check(all(row["cluster"] for row in results), "实例运行模式不一致")
+    return {"cluster": True, "rows": [],
+            "lost": sum(row["lost"] for row in results),
+            "pending": sum(row["pending"] for row in results)}
+
+
+def delivery_ready(client):
+    facts = delivery(client)
+    return not facts["lost"] and not facts.get("pending")
+
+
 class Registry:
     def __init__(self, store=None):
         self.store = store or ServingGraphStore()
@@ -154,8 +198,8 @@ class Registry:
         return self.client._request("GET", ROOT + "plans")
 
     def load(self):
-        db = self.store._read(self.path) if self.path.exists() else {}
-        if self.pending.exists():
+        db = self.store._read(self.path) if metadata.exists(self.path) else {}
+        if metadata.exists(self.pending):
             desired = self.store._read(self.pending)
             actual = by_id(self.catalog()["plans"])
             if actual == active(desired):
@@ -164,7 +208,7 @@ class Registry:
             else:
                 check(actual == active(db) or not actual,
                       "存在未确认发布，请核对服务端状态")
-            self.pending.unlink()
+            metadata.remove(self.pending)
         return db
 
     def publish(self, db, catalog, user):
@@ -175,12 +219,12 @@ class Registry:
             result = self.client._request("PUT", ROOT + "plans", data)
         except RecServerError as e:
             if e.status == 409:
-                self.pending.unlink(missing_ok=True)
+                metadata.remove(self.pending)
                 raise HTTPException(409, e.payload.get("msg") or str(e)) from e
             raise
         check(by_id(result["plans"]) == active(db), "服务端未确认计划")
         self.store._write(self.path, db)
-        self.pending.unlink()
+        metadata.remove(self.pending)
 
     def revision(self, ab_id, revision):
         row = find(self.load(), ab_id)
@@ -285,14 +329,14 @@ class Registry:
             row.update(state="stopped", stopped=now())
         elif action == "promote":
             path = self.report_path(plan) / "latest.json"
-            check(path.exists(), "尚无报表")
+            check(metadata.exists(path), "尚无报表")
             report = self.store._read(path)
             check(report["id"] == op.reportId and not report["blockers"]
                   and not row.get("interrupted")
                   and report["plan"] == plan
                   and op.watermarkConfirmed
                   and report["asOf"] >= row["stopped"]
-                  and not self.client._request("GET", ROOT + "facts")["lost"],
+                  and delivery_ready(self.client),
                   "报表已变更、质量未达标或输入水位尚未确认")
             row["state"] = "promoted"
         elif action == "rollback":
@@ -302,35 +346,39 @@ class Registry:
 
 @router.get("")
 def index():
-    with lock:
+    with lock, metadata.writer():
         store = Registry()
         db = store.load()
         status = store.client.current()
-        catalog = by_id(store.catalog()["plans"])
-        return dict(experiments=[view(row) for row in db.values()],
-                    active=list(catalog), synced=active(db) == catalog,
-                    routing=status["routing"],
-                    runtimes={k: {f: v[f] for f in (
-                        "version", "checksum", "enabled")}
-                        for k, v in status["experiments"].items()})
+        published = store.catalog()
+        catalog = by_id(published["plans"])
+        result = dict(experiments=[view(row) for row in db.values()],
+                      active=list(catalog), synced=active(db) == catalog,
+                      routing=status["routing"],
+                      runtimes={k: {f: v[f] for f in (
+                          "version", "checksum", "enabled")}
+            for k, v in status["experiments"].items()})
+    # Never hold the publication lock while polling individual followers.
+    result["replicaSync"] = replica_sync(published)
+    return result
 
 
 @router.post("")
 def create(body: Create):
-    with lock:
+    with lock, metadata.writer():
         return Registry().mutate(None, body)
 
 
 @router.post("/{ab_id}/actions")
 def change(ab_id: str, body: Action):
-    with lock:
+    with lock, metadata.writer():
         return Registry().mutate(ab_id, body)
 
 
 @router.post("/{ab_id}/preview")
 def preview(ab_id: str, body: Preview):
     store = Registry()
-    with lock:
+    with lock, metadata.writer():
         find(store.load(), ab_id)
     data = body.model_dump()
     data["params"]["placement"] = "guess"
@@ -340,7 +388,7 @@ def preview(ab_id: str, body: Preview):
 
 @router.get("/{ab_id}/revisions/{revision}")
 def revision_details(ab_id: str, revision: int):
-    with lock:
+    with lock, metadata.writer():
         row = Registry().revision(ab_id, revision)
         return {key: row[key] for key in (
             "plan", "graphs", "started", "stopped", "definition")}
@@ -348,27 +396,27 @@ def revision_details(ab_id: str, revision: int):
 
 @router.get("/{ab_id}/reports")
 def reports(ab_id: str, revision: int, report_id: str = "latest"):
-    with lock:
+    with lock, metadata.writer():
         store = Registry()
         row = store.revision(ab_id, revision)
         root = store.report_path(row["plan"])
-        files = sorted(root.glob("batch-*.json"), reverse=True)
+        files = sorted(metadata.documents(root, "batch-*.json"), reverse=True)
         batches = [p.stem for p in files]
         check(report_id == "latest" or report_id in batches, "报表不存在")
         path = root / (report_id + ".json")
         return dict(batches=batches, report=store.store._read(path)
-                    if path.exists() else None)
+                    if metadata.exists(path) else None)
 
 
 @router.post("/{ab_id}/reports")
 def refresh(ab_id: str, revision: int):
-    with lock:
+    with lock, metadata.writer():
         store = Registry()
         row = deepcopy(store.revision(ab_id, revision))
         check(row["started"], "当前修订尚未开始")
     plan, policy = row["plan"], row["definition"]
     as_of = now()
-    facts = store.client._request("GET", ROOT + "facts")
+    facts = delivery(store.client)
     if facts["cluster"]:
         groups = AnalyticsClient().experiment(
             day(row["started"]), day(as_of), ab_id, revision)
@@ -382,15 +430,18 @@ def refresh(ab_id: str, revision: int):
                   and as_of >= row["stopped"] + 5700000)
     report = compare(groups, plan, policy, facts["lost"],
                      facts["cluster"], mature)
+    if facts.get("pending"):
+        report["blockers"].append("实验记录尚未全部送达，请等待补发后重新计算")
     if row.get("interrupted"):
         report["blockers"].append("运行实例曾中断，请在新修订中重新验证")
     report.update(id=f"batch-{as_of}-{uuid4().hex}", asOf=as_of,
                   definition=policy, plan=plan, started=row["started"],
                   stopped=row["stopped"], metricVersion="first-list-v1")
     root = store.report_path(plan)
-    with lock:
+    with lock, metadata.writer():
         store.store._write(root / (report["id"] + ".json"), report)
         latest = root / "latest.json"
-        if not latest.exists() or store.store._read(latest)["asOf"] <= as_of:
+        if (not metadata.exists(latest) or
+                store.store._read(latest)["asOf"] <= as_of):
             store.store._write(latest, report)
     return report

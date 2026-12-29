@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.6 — 2026-12-29
+
+- Store publication history and experiment state in SQLite on Standalone and shared PostgreSQL on Cluster. Serialize concurrent publications and import legacy JSON on first use.
+- Expose metadata readiness and show how many servers have applied an experiment plan. Check delivery across all configured outboxes before promotion.
+
 ## 0.2.5 — 2026-12-29
 
 - Manage experiments, audiences, traffic and Runtime versions under **在线AB实验**. Compare groups and review saved report batches before promotion.

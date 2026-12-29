@@ -82,3 +82,21 @@ rollback selects its candidate under the same lock. JSON state uses unique tempo
 atomic replacement. This serializes concurrent operations; it is not a distributed transaction
 with rank-engine, so a process crash or an ambiguous HTTP timeout still requires checking runtime
 state before retrying publication.
+
+## Metadata storage
+
+Compose sets `OPENREC_METADATA_URL=sqlite` for Standalone. The database lives at
+`REC_CONSOLE_DATA_DIR/metadata.sqlite` in the persistent console volume. Cluster uses
+`postgresql://postgresql:5432/openrec` with `PGUSER` and `PGPASSWORD` supplied by the
+distribution. Configure these values before startup. The image includes the PostgreSQL
+driver. A bare process with no URL keeps the legacy file backend.
+
+On first use the SQL store imports existing JSON under `serving_graph`, `experiments`
+and `models` within one transaction. Stop old writers before switching storage. Retain
+the source files as a backup. New writes go to the database. Publication locks span
+the remote request, while pending intents commit independently for recovery.
+Shared model artifacts, Airflow configuration and log mounts are still required.
+
+Use `/ready` for frequent HTTP checks against each replica and `/health` for dependency
+diagnostics. In Cluster set `OPENREC_FACT_REPLICAS` to the comma-separated URLs of all
+rec-server processes. A missing replica or unacknowledged fact prevents promotion.
