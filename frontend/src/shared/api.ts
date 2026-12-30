@@ -1,16 +1,17 @@
+import { t, message as translateDetail } from "../i18n";
 type RequestOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   signal?: AbortSignal;
 };
 
-export function errorMessage(reason: unknown, fallback = "操作失败"): string {
+export function errorMessage(reason: unknown, fallback = t("操作失败")): string {
   return reason instanceof Error && reason.message ? reason.message : fallback;
 }
 
 // FastAPI validation errors include the submitted input. Display only the field and reason.
 function detailMessage(detail: unknown): string {
-  if (typeof detail === "string") return detail;
+  if (typeof detail === "string") return translateDetail(detail);
   if (Array.isArray(detail)) return detail.map(detailMessage).filter(Boolean).join("；");
   if (!detail || typeof detail !== "object") return "";
   const { loc, msg, message, detail: nested } = detail as Record<string, unknown>;
@@ -27,17 +28,17 @@ export async function api<T>(path: string, { method = "GET", body, signal }: Req
   }
   const response = await fetch(path, request).catch((reason) => {
     if (signal?.aborted) throw reason;
-    throw new Error("无法连接控制台服务，请检查网络后重试");
+    throw new Error(t("无法连接控制台服务，请检查网络后重试"));
   });
   if (!response.ok) {
     const reason = await response.json().catch(() => null);
-    throw new Error(detailMessage(reason?.detail ?? reason?.message) || `请求失败 (${response.status})`);
+    throw new Error(detailMessage(reason?.detail ?? reason?.message) || t("请求失败 ({0})", response.status));
   }
   if (response.status === 204) return undefined as T;
   try {
     return await response.json();
   } catch (reason) {
     if (signal?.aborted) throw reason;
-    throw new Error("服务返回的数据格式异常");
+    throw new Error(t("服务返回的数据格式异常"));
   }
 }

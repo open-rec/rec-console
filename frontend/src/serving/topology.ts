@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { GraphEdge, GraphNode, ServingGraph } from "./graph";
 
 export type Target = "item" | "user";
@@ -54,14 +55,14 @@ export function linkIssue(graph: ServingGraph, catalog: Catalog, edge: GraphEdge
   const to = byName(graph, edge.to);
   const source = from && component(catalog, from);
   const consumer = to && component(catalog, to);
-  if (!source || !consumer || !supplies(source, consumer)) return "端口不匹配";
+  if (!source || !consumer || !supplies(source, consumer)) return t("端口不匹配");
   if (!remove) {
-    if (edge.from === edge.to || ancestors(graph, edge.from).has(edge.to)) return "会产生环路";
-    if (graph.edges.some((e) => e.from === edge.from && e.to === edge.to)) return "连线已存在";
+    if (edge.from === edge.to || ancestors(graph, edge.from).has(edge.to)) return t("会产生环路");
+    if (graph.edges.some((e) => e.from === edge.from && e.to === edge.to)) return t("连线已存在");
     return "";
   }
   const next = { ...graph, edges: graph.edges.filter((e) => e.from !== edge.from || e.to !== edge.to) };
-  if (!next.edges.some((e) => e.from === edge.from)) return "上游节点将失去下游";
+  if (!next.edges.some((e) => e.from === edge.from)) return t("上游节点将失去下游");
   for (const node of graph.nodes) {
     const spec = component(catalog, node);
     if (!spec) continue;
@@ -71,7 +72,7 @@ export function linkIssue(graph: ServingGraph, catalog: Catalog, edge: GraphEdge
       .flatMap((n) => component(catalog, n)?.outputs ?? []);
     for (const input of spec.inputs) {
       if ((input.required || input.connected) && !outputs.some((o) => compatible(o, input)))
-        return node.name + " 依赖 " + input.name;
+        return node.name + t(" 依赖 ") + input.name;
     }
   }
   return "";
@@ -105,8 +106,8 @@ export function changeLink(graph: ServingGraph, catalog: Catalog, edge: GraphEdg
 
 function checkIdentity(graph: ServingGraph, channel: string) {
   if (!/^[a-zA-Z0-9_-]+$/.test(channel) || ["__proto__", "constructor", "prototype"].includes(channel))
-    throw new Error("通道标识仅支持字母、数字、下划线和短横线");
-  if (graph.nodes.some((node) => config(node).recallType === channel)) throw new Error("召回通道已存在");
+    throw new Error(t("通道标识仅支持字母、数字、下划线和短横线"));
+  if (graph.nodes.some((node) => config(node).recallType === channel)) throw new Error(t("召回通道已存在"));
 }
 
 function references(graph: ServingGraph) {
@@ -138,13 +139,13 @@ export function initialChannel(graph: ServingGraph, source: GraphNode): NewChann
 
 export function addChannel(graph: ServingGraph, catalog: Catalog, source: GraphNode, input: NewChannel, copy: boolean) {
   const spec = component(catalog, source);
-  if (!spec?.reusable) throw new Error("该组件只允许一个实例");
-  if (graph.nodes.length >= catalog.maxNodes) throw new Error("已达到节点数量上限");
+  if (!spec?.reusable) throw new Error(t("该组件只允许一个实例"));
+  if (graph.nodes.length >= catalog.maxNodes) throw new Error(t("已达到节点数量上限"));
   if (!/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(input.name) || byName(graph, input.name))
-    throw new Error("节点名称重复或格式错误，请用字母开头，最多 64 位");
+    throw new Error(t("节点名称重复或格式错误，请用字母开头，最多 64 位"));
   checkIdentity(graph, input.channel);
-  if (!/^[a-zA-Z0-9_-]+$/.test(input.table)) throw new Error("请输入有效的召回表名");
-  if (![input.weight, input.ratio].every((v) => Number.isFinite(v) && v >= 0)) throw new Error("权重必须为非负数");
+  if (!/^[a-zA-Z0-9_-]+$/.test(input.table)) throw new Error(t("请输入有效的召回表名"));
+  if (![input.weight, input.ratio].every((v) => Number.isFinite(v) && v >= 0)) throw new Error(t("权重必须为非负数"));
   const next = structuredClone(graph);
   const node = structuredClone(source);
   node.name = input.name;
@@ -163,7 +164,7 @@ export function addChannel(graph: ServingGraph, catalog: Catalog, source: GraphN
     next.edges.push({ from: node.name, to: "combine" });
   }
   const { channels, weights, ratios } = references(next);
-  if (!channels) throw new Error("请先为合并节点配置 recallTypes");
+  if (!channels) throw new Error(t("请先为合并节点配置 recallTypes"));
   channels.push(input.channel);
   if (weights?.length) weights.push({ name: input.channel, weight: input.weight });
   if (ratios && Object.keys(ratios).length) ratios[input.channel] = input.ratio;
@@ -193,8 +194,8 @@ function changeReferences(graph: ServingGraph, old: string, name?: string) {
 
 export function removeChannel(graph: ServingGraph, catalog: Catalog, node: GraphNode) {
   const channel = config(node).recallType;
-  if (!component(catalog, node)?.reusable || !channel) throw new Error("只能移除召回组件");
-  if (graph.nodes.filter((n) => component(catalog, n)?.reusable).length < 2) throw new Error("请至少保留一路召回");
+  if (!component(catalog, node)?.reusable || !channel) throw new Error(t("只能移除召回组件"));
+  if (graph.nodes.filter((n) => component(catalog, n)?.reusable).length < 2) throw new Error(t("请至少保留一路召回"));
   const next = structuredClone(graph);
   next.nodes = next.nodes.filter((n) => n.name !== node.name);
   next.edges = next.edges.filter((e) => e.from !== node.name && e.to !== node.name);
@@ -207,7 +208,7 @@ export function bindChannelChange(previous: ServingGraph, draft: ServingGraph, i
   const old = config(byName(previous, id)).recallType;
   const name = config(byName(draft, id)).recallType;
   if (!old || old === name) return draft;
-  if (typeof name !== "string") throw new Error("请填写 recallType");
+  if (typeof name !== "string") throw new Error(t("请填写 recallType"));
   checkIdentity(previous, name);
   const next = structuredClone(draft);
   changeReferences(next, old, name);

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "./api";
 
@@ -14,7 +15,7 @@ export function useResource<T>(path: string, refresh = 0) {
       })
       .catch((reason) => {
         if (!controller.signal.aborted)
-          setResult({ path, revision: refresh, error: errorMessage(reason, "读取失败") });
+          setResult({ path, revision: refresh, error: errorMessage(reason, t("读取失败")) });
       });
     return () => controller.abort();
   }, [path, refresh]);

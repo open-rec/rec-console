@@ -1,12 +1,15 @@
-FROM node:20-alpine AS frontend
+ARG NODE_IMAGE=node:22-alpine
+ARG PYTHON_IMAGE=python:3.12-slim
+FROM ${NODE_IMAGE} AS frontend
 
 WORKDIR /opt/rec-console/frontend
 COPY frontend/package*.json ./
-RUN npm ci
+ARG CONSOLE_NPM_REGISTRY=https://registry.npmjs.org
+RUN npm ci --registry="$CONSOLE_NPM_REGISTRY" --no-fund --no-audit
 COPY frontend ./
 RUN npm run build
 
-FROM python:3.12-slim
+FROM ${PYTHON_IMAGE}
 
 WORKDIR /opt/rec-console
 COPY requirements.txt .

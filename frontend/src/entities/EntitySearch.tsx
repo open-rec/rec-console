@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useState, type FormEvent } from "react";
 import { DataTable, Field } from "../shared/Controls";
 import { LoadingState, Notice } from "../shared/Page";
@@ -21,13 +22,13 @@ type Props = { kind: Kind; showEvents: (id: string, scene: string) => void };
 
 const fields = {
   user: [
-    ["name", "用户名"],
-    ["country", "国家或地区"],
-    ["city", "城市"],
+    ["name", t("用户名")],
+    ["country", t("国家或地区")],
+    ["city", t("城市")],
   ],
   item: [
-    ["title", "标题关键词"],
-    ["category", "类目"],
+    ["title", t("标题关键词")],
+    ["category", t("类目")],
   ],
 };
 
@@ -40,10 +41,10 @@ function Results({ kind, showEvents, query }: Props & { query: string }) {
   if (!data)
     return (
       <>
-        <LoadingState error={error}>正在核对在线字段…</LoadingState>
+        <LoadingState error={error}>{t("正在核对在线字段…")}</LoadingState>
         {error && history.length > 0 && (
           <button className="refresh" onClick={() => setHistory(history.slice(0, -1))}>
-            上一页
+            {t("上一页")}
           </button>
         )}
       </>
@@ -53,33 +54,33 @@ function Results({ kind, showEvents, query }: Props & { query: string }) {
     <>
       <div className="ops-tools">
         <span>
-          第 {history.length + 1} 页 · 核对 {data.checked} 条 · 匹配 {data.rows.length} 条
-          {data.missing > 0 && ` · ${data.missing} 条在线数据缺失`}
+          {t("第")} {history.length + 1} {t("页 · 核对")} {data.checked} {t("条 · 匹配")} {data.rows.length} {t("条")}
+          {data.missing > 0 && t(" · {0} 条在线数据缺失", data.missing)}
         </span>
         <button
           className="refresh"
           disabled={loading || !history.length}
           onClick={() => setHistory(history.slice(0, -1))}
         >
-          上一页
+          {t("上一页")}
         </button>
         <button
           className="refresh"
           disabled={loading || !data.next}
           onClick={() => data.next && setHistory([...history, data.next])}
         >
-          下一页
+          {t("下一页")}
         </button>
       </div>
       <DataTable
-        label={user ? "用户检索结果" : "物品检索结果"}
+        label={user ? t("用户检索结果") : t("物品检索结果")}
         columns={
           user
-            ? ["用户 ID", "索引场景", "用户名", "国家或地区", "城市", "联查"]
-            : ["物品 ID", "场景", "标题", "类目", "状态码"]
+            ? [t("用户 ID"), t("索引场景"), t("用户名"), t("国家或地区"), t("城市"), t("联查")]
+            : [t("物品 ID"), t("场景"), t("标题"), t("类目"), t("状态码")]
         }
         empty={
-          data.rows.length ? undefined : data.next ? "本页无匹配，请继续查看下一页" : "本页无匹配的在线实体"
+          data.rows.length ? undefined : data.next ? t("本页无匹配，请继续查看下一页") : t("本页无匹配的在线实体")
         }
       >
         {data.rows.map((row) => (
@@ -95,7 +96,7 @@ function Results({ kind, showEvents, query }: Props & { query: string }) {
                 <td>{row.city || "—"}</td>
                 <td>
                   <button className="text-action" onClick={() => showEvents(row.id, row.scene)}>
-                    查看行为
+                    {t("查看行为")}
                   </button>
                 </td>
               </>
@@ -128,7 +129,7 @@ export function EntitySearch({ kind, showEvents }: Props) {
       if (value) params.set(k, value);
     });
     if (!params.size) {
-      setError("请至少填写一个查询条件");
+      setError(t("请至少填写一个查询条件"));
       return;
     }
     setRequest({ query: params.toString(), revision: (request?.revision ?? 0) + 1 });
@@ -136,27 +137,27 @@ export function EntitySearch({ kind, showEvents }: Props) {
   return (
     <>
       <form className="query-form entity-search" onChange={clear} onReset={clear} onSubmit={submit}>
-        {[...fields[kind], ["tag", "标签"], ["scene", "场景"]].map(([name, label]) => (
+        {[...fields[kind], ["tag", t("标签")], ["scene", t("场景")]].map(([name, label]) => (
           <Field key={name} label={label}>
             <input
               name={name}
               maxLength={256}
-              placeholder={name === "scene" ? "留空查所有场景" : undefined}
+              placeholder={name === "scene" ? t("留空查所有场景") : undefined}
             />
           </Field>
         ))}
         <div className="actions">
           <button type="reset" className="refresh">
-            重置
+            {t("重置")}
           </button>
           <button type="submit" className="primary">
-            查询
+            {t("查询")}
           </button>
         </div>
       </form>
       <div className="query-hint">
-        按生效的全文索引检索，每页核对 10 条在线记录。{kind === "user" ? "用户名" : "标题"}
-        按分词匹配，其他条件精确匹配。新写入的数据可用 ID 直查。
+        {t("按生效的全文索引检索，每页核对 10 条在线记录。")}{kind === "user" ? t("用户名") : t("标题")}
+        {t("按分词匹配，其他条件精确匹配。新写入的数据可用 ID 直查。")}
       </div>
       <Notice inline error={error} />
       {request && (

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.8 — 2026-12-30
+
+- Switch between English and Simplified Chinese across online experiments, graph editing, catalog and model management, Airflow, monitoring and analytics.
+- Remember the language in the browser and preserve graph drafts, identifiers and service data when switching languages.
+- Support versioned console images and configurable Python and npm package registries during builds.
+
 ## 0.2.7 — 2026-12-30
 
 - Build item and user Runtime graphs from the component library supplied by rec-server. Check port types and dependencies before publishing.

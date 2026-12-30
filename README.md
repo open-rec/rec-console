@@ -14,6 +14,8 @@ Open the [console](http://127.0.0.1:8095/) after [starting OpenRec](https://gith
 Standalone includes experiments, entity diagnostics and monitoring. Cluster adds
 publication, automation, training and business analytics.
 
+The sidebar switches between English and Simplified Chinese. The console follows the browser on your first visit and remembers your preference on this site. Save edits before switching because the current module reloads. Experiment names, IDs, JSON and logs keep their original values.
+
 > The console can change live serving behavior and has no built-in user authentication.
 > Keep port `8095` on a trusted network and replace the example `SERVING_GRAPH_TOKEN`
 > before using a shared environment.

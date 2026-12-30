@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useResource } from "../shared/useResource";
 
 type Replica = {
@@ -17,11 +18,11 @@ export function ReplicaSummary({ individual, replicas }: Sync) {
     <div className="replica-list" role="status">
       {replicas.map((r, index) => {
         const matched = r.synchronized && r.current === latest;
-        const label = !r.available ? "不可达" : !r.managed ? "本地配置" : r.usingDefaults
-          ? "使用默认配置" : matched ? "已同步" : "待同步";
+        const label = !r.available ? t("不可达") : !r.managed ? t("本地配置") : r.usingDefaults
+          ? t("使用默认配置") : matched ? t("已同步") : t("待同步");
         return (
-          <span key={index} className={label === "已同步" ? "in-sync" : ""}>
-            {individual ? `实例 ${index + 1}` : "当前响应实例"} · {label}
+          <span key={index} className={label === t("已同步") ? "in-sync" : ""}>
+            {individual ? t("实例 {0}", index + 1) : t("当前响应实例")} · {label}
             {r.available && r.managed && ` · r${r.current} / r${latest}`}
             {!!r.lastSync && ` · ${new Date(r.lastSync * 1000).toLocaleTimeString()}`}
           </span>
@@ -33,6 +34,6 @@ export function ReplicaSummary({ individual, replicas }: Sync) {
 
 export function ReplicaStatus() {
   const { data, error } = useResource<Sync>("/api/runtime/sync");
-  if (error) return <p role="status">实例同步状态不可用</p>;
+  if (error) return <p role="status">{t("实例同步状态不可用")}</p>;
   return data ? <ReplicaSummary {...data} /> : null;
 }

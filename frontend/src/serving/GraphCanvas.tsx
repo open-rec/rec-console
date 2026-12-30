@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { graphLayout } from "./graph";
 import type { GraphController } from "./useServingGraph";
@@ -35,13 +36,13 @@ export function GraphCanvas({
   return (
     <div className="panel graph-panel">
       <div className="panel-title">
-        <span>在线推荐执行图</span>
+        <span>{t("在线推荐执行图")}</span>
         <div className="graph-tools">
           <small>{Math.round(zoom * 100)}%</small>
           <button onClick={() => setZoom(Math.max(0.1, zoom - 0.1))}>−</button>
           <button onClick={() => setZoom(Math.min(1.8, zoom + 0.1))}>＋</button>
           <button onClick={() => setZoom(1)}>1:1</button>
-          <button onClick={fitGraph}>适应窗口</button>
+          <button onClick={fitGraph}>{t("适应窗口")}</button>
         </div>
       </div>
       <div className="graph-scroll" ref={graphViewport}>

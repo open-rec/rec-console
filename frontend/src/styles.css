@@ -153,3 +153,11 @@ button.primary { color: #111514; background: #dfff50; border-color: #b8d83d; fon
 .model-version-list pre { white-space: pre-wrap; }
 @media (max-width: 850px) { .feature-selection { grid-template-columns: 1fr; } .training-runs > div:not(.panel-title) { flex-wrap: wrap; } }
 .node-editor fieldset.editor-form { border: 0; min-width: 0; margin: 0; }
+
+.language-switch { margin: 0 0 12px 8px; align-self: flex-start; color: #dce5df; background: #242927; border: 1px solid #414a46; border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+.language-switch:hover, .language-switch:focus-visible { color: #dfff50; border-color: currentColor; }
+html[lang=en] .nav-item { padding-inline: 8px; font-size: 13px; gap: 3px; }
+html[lang=en] .nav-item small { font-size: 9px; padding-inline: 4px; }
+@media(max-width:900px) {
+  .language-switch { margin-left: 0; padding-inline: 3px; font-size: 11px; }
+}

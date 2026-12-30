@@ -1,3 +1,5 @@
+import { locale } from "../../i18n";
+import { t } from "../../i18n";
 export type Definition = {
   name: string;
   owner: string;
@@ -57,22 +59,22 @@ export type Report = {
   lost: number;
 };
 export const names: Record<string, string> = {
-  draft: "草稿",
-  running: "运行中",
-  paused: "已暂停",
-  stopped: "已结束",
-  promoted: "已推广",
-  create: "创建实验",
-  start: "启动实验",
-  pause: "暂停实验",
-  stop: "结束实验",
-  rename: "改名",
-  revise: "新建修订",
-  restore: "恢复生效计划",
-  rollback: "撤销推广",
-  promote: "推广 B 组",
+  draft: t("草稿"),
+  running: t("运行中"),
+  paused: t("已暂停"),
+  stopped: t("已结束"),
+  promoted: t("已推广"),
+  create: t("创建实验"),
+  start: t("启动实验"),
+  pause: t("暂停实验"),
+  stop: t("结束实验"),
+  rename: t("改名"),
+  revise: t("新建修订"),
+  restore: t("恢复生效计划"),
+  rollback: t("撤销推广"),
+  promote: t("推广 B 组"),
 };
 export const stamp = (ms?: number | null) =>
-  ms ? new Date(ms).toLocaleString("zh-CN", { hour12: false }) : "—";
+  ms ? new Date(ms).toLocaleString(locale, { hour12: false }) : "—";
 export const key = () => Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
 export const root = "/api/experiments";

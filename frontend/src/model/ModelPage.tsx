@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useState } from "react";
 import { Notice, PageHeader, RefreshButton } from "../shared/Page";
 import { FeatureCatalog } from "./FeatureCatalog";
@@ -19,28 +20,28 @@ export default function ModelPage() {
   const draft = useTrainingDraft(target, catalog);
   return (
     <main>
-      <PageHeader eyebrow="MODEL LIFECYCLE" title="排序模型" subtitle="共享特征 · 离线训练 · 版本化在线部署">
+      <PageHeader eyebrow="MODEL LIFECYCLE" title={t("排序模型")} subtitle={t("共享特征 · 离线训练 · 版本化在线部署")}>
         <div className="actions">
           <select
-            aria-label="排序目标"
+            aria-label={t("排序目标")}
             disabled={busy}
             value={target}
             onChange={(event) => setTarget(event.target.value as Target)}
           >
-            <option value="item">物品排序</option>
-            <option value="user">用户排序</option>
+            <option value="item">{t("物品排序")}</option>
+            <option value="user">{t("用户排序")}</option>
           </select>
           <RefreshButton onClick={refresh} disabled={busy}>
-            刷新
+            {t("刷新")}
           </RefreshButton>
         </div>
       </PageHeader>
       <div className="model-tabs">
         {(
           [
-            ["features", "全局特征中心"],
-            ["training", "离线训练"],
-            ["deployment", "在线部署"],
+            ["features", t("全局特征中心")],
+            ["training", t("离线训练")],
+            ["deployment", t("在线部署")],
           ] as const
         ).map(([value, label]) => (
           <button key={value} className={tab === value ? "selected" : ""} onClick={() => setTab(value)}>
@@ -71,7 +72,7 @@ export default function ModelPage() {
           }}
         />
       )}
-      <footer>OpenRec Console · 特征开发与验证完成后才能进入模型训练和部署</footer>
+      <footer>{t("OpenRec Console · 特征开发与验证完成后才能进入模型训练和部署")}</footer>
     </main>
   );
 }

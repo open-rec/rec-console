@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { PublicationHistory, VersionDiff } from "../shared/PublicationHistory";
 import { useConfirm } from "../shared/ConfirmDialog";
 import { Field, NumberField } from "../shared/Controls";
@@ -41,7 +42,7 @@ export default function DagConfigEditor({ dagId, labels, limits, onDirty }: Prop
   const [busy, setBusy] = useState("");
   const [failure, setFailure] = useState("");
   const current = release ?? data;
-  if (!current) return <LoadingState error={error}>正在读取调度配置…</LoadingState>;
+  if (!current) return <LoadingState error={error}>{t("正在读取调度配置…")}</LoadingState>;
 
   const config = draft ?? current.config;
   const selected = current.history.find((item) => item.version === compare);
@@ -63,12 +64,12 @@ export default function DagConfigEditor({ dagId, labels, limits, onDirty }: Prop
   async function save(action: "publish" | "rollback") {
     if (
       !(await confirm({
-        action: action === "rollback" ? "回滚配置" : "发布配置",
+        action: action === "rollback" ? t("回滚配置") : t("发布配置"),
         target: dagId,
         description:
           action === "rollback"
-            ? "当前修改将被上一个配置版本覆盖。"
-            : `将按 ${config.schedule} 调度 ${config.algorithms.length} 个算法，并请求 Airflow 重新解析。`,
+            ? t("当前修改将被上一个配置版本覆盖。")
+            : t("将按 {0} 调度 {1} 个算法，并请求 Airflow 重新解析。", config.schedule, config.algorithms.length),
         danger: action === "rollback",
       }))
     )
@@ -85,7 +86,7 @@ export default function DagConfigEditor({ dagId, labels, limits, onDirty }: Prop
       setDraft(undefined);
       onDirty(false);
     } catch (reason) {
-      setFailure(errorMessage(reason, "无法保存配置"));
+      setFailure(errorMessage(reason, t("无法保存配置")));
     } finally {
       setBusy("");
     }
@@ -100,8 +101,8 @@ export default function DagConfigEditor({ dagId, labels, limits, onDirty }: Prop
       }}
     >
       <div className="panel-title">
-        <span>调度与索引{draft ? " · 未发布" : ""}</span>
-        <small>当前版本 {current.version || "默认配置"}</small>
+        <span>{t("调度与索引")}{draft ? t(" · 未发布") : ""}</span>
+        <small>{t("当前版本")} {current.version || t("默认配置")}</small>
       </div>
       <Notice
         inline
@@ -110,23 +111,23 @@ export default function DagConfigEditor({ dagId, labels, limits, onDirty }: Prop
           !draft &&
           release && (
             <>
-              配置已保存，
+              {t("配置已保存，")}
               {release.airflow_reparse === "pending"
-                ? `等待 Airflow 重新解析。${release.warning || ""}`
-                : "已请求 Airflow 重新解析。"}
+                ? t("等待 Airflow 重新解析。{0}", release.warning || "")
+                : t("已请求 Airflow 重新解析。")}
             </>
           )
         }
       />
       <fieldset className="config-grid" disabled={!!busy}>
-        <Field label="调度周期">
+        <Field label={t("调度周期")}>
           <input required value={config.schedule} onChange={(e) => change({ schedule: e.target.value })} />
         </Field>
-        <Field label="默认 revision">
+        <Field label={t("默认 revision")}>
           <input
             required
             pattern="r[0-9]{3,}"
-            title="例如 r001"
+            title={t("例如 r001")}
             value={config.default_revision}
             onChange={(e) => change({ default_revision: e.target.value })}
           />
@@ -136,9 +137,9 @@ export default function DagConfigEditor({ dagId, labels, limits, onDirty }: Prop
             key={key}
             label={
               {
-                max_index_versions: "索引保留数",
-                retries: "失败重试次数",
-                retry_delay_minutes: "重试间隔（分钟）",
+                max_index_versions: t("索引保留数"),
+                retries: t("失败重试次数"),
+                retry_delay_minutes: t("重试间隔（分钟）"),
               }[key]
             }
             min={limits[key][0]}
@@ -148,7 +149,7 @@ export default function DagConfigEditor({ dagId, labels, limits, onDirty }: Prop
           />
         ))}
         <fieldset>
-          <legend>算法与依赖顺序</legend>
+          <legend>{t("算法与依赖顺序")}</legend>
           {order.map((algorithm, index) => {
             const active = index < config.algorithms.length;
             return (
@@ -171,7 +172,7 @@ export default function DagConfigEditor({ dagId, labels, limits, onDirty }: Prop
                   <span>
                     <button
                       type="button"
-                      aria-label={`上移 ${labels[algorithm] ?? algorithm}`}
+                      aria-label={t("上移 {0}", labels[algorithm] ?? algorithm)}
                       disabled={index === 0}
                       onClick={() => move(index, -1)}
                     >
@@ -179,7 +180,7 @@ export default function DagConfigEditor({ dagId, labels, limits, onDirty }: Prop
                     </button>
                     <button
                       type="button"
-                      aria-label={`下移 ${labels[algorithm] ?? algorithm}`}
+                      aria-label={t("下移 {0}", labels[algorithm] ?? algorithm)}
                       disabled={index === config.algorithms.length - 1}
                       onClick={() => move(index, 1)}
                     >
@@ -192,12 +193,12 @@ export default function DagConfigEditor({ dagId, labels, limits, onDirty }: Prop
           })}
         </fieldset>
       </fieldset>
-      {current.file_synced === false && <div className="ops-warning">Airflow 共享配置文件与记录不一致，请核对挂载。</div>}
+      {current.file_synced === false && <div className="ops-warning">{t("Airflow 共享配置文件与记录不一致，请核对挂载。")}</div>}
       {current.history.length > 1 && (
         <div className="version-diff">
-          <Field label="历史版本对比">
+          <Field label={t("历史版本对比")}>
             <select value={compare} onChange={(e) => setCompare(e.target.value)}>
-              <option value="">选择历史配置</option>
+              <option value="">{t("选择历史配置")}</option>
               {current.history.filter((r) => r.version !== current.version && r.config).map((r) =>
                 <option key={r.version} value={r.version}>{r.version}</option>)}
             </select>
@@ -206,18 +207,18 @@ export default function DagConfigEditor({ dagId, labels, limits, onDirty }: Prop
             <VersionDiff before={current.config} after={selected.config} />}
         </div>
       )}
-      <PublicationHistory key={current.version} kind="dag" resource={dagId} label="调度配置记录" />
+      <PublicationHistory key={current.version} kind="dag" resource={dagId} label={t("调度配置记录")} />
       <div className="config-actions">
-        <span>保留 {current.history.length} 个配置版本</span>
+        <span>{t("保留")} {current.history.length} {t("个配置版本")}</span>
         <button
           type="button"
           onClick={() => void save("rollback")}
           disabled={current.history.length < 2 || !!busy}
         >
-          回滚配置
+          {t("回滚配置")}
         </button>
         <button type="submit" className="primary" disabled={!!busy || !config.algorithms.length}>
-          {busy === "publish" ? "发布中…" : "校验并发布"}
+          {busy === "publish" ? t("发布中…") : t("校验并发布")}
         </button>
       </div>
     </form>

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useConfirm } from "../shared/ConfirmDialog";
 import { api, errorMessage } from "../shared/api";
 import { Notice, PageHeader, RefreshButton } from "../shared/Page";
@@ -17,7 +18,7 @@ function groupWorkflows(groups: Group[], dags: Map<string, AirflowDag>, canConfi
     items: group.items.filter((item) => dags.has(item.id) || (canConfigure && item.algorithms)),
   }));
   const other = [...dags.keys()].filter((id) => !known.has(id)).map((id) => ({ id, name: id }));
-  return [...visible, { title: "其他任务", items: other }].filter((group) => group.items.length);
+  return [...visible, { title: t("其他任务"), items: other }].filter((group) => group.items.length);
 }
 
 type Props = {
@@ -33,14 +34,14 @@ type Props = {
 function WorkflowPanel({ item, limits, dag, refresh, onDirty, canConfigure, reload }: Props) {
   const confirm = useConfirm();
   const path = `/api/airflow/dags/${encodeURIComponent(item.id)}`;
-  const [tab, setTab] = useState("运行记录");
+  const [tab, setTab] = useState(t("运行记录"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [runsRevision, setRunsRevision] = useState(0);
   const [conf, setConf] = useState("");
   const algorithms = canConfigure ? item.algorithms : undefined;
-  const active = dag ? tab : "调度配置";
+  const active = dag ? tab : t("调度配置");
 
   async function action(operation: "trigger" | "toggle") {
     if (!dag) return;
@@ -50,8 +51,8 @@ function WorkflowPanel({ item, limits, dag, refresh, onDirty, canConfigure, relo
       if (operation === "trigger") {
         const params = JSON.parse(conf.trim() || "{}");
         if (!params || Array.isArray(params) || typeof params !== "object")
-          throw new Error("运行参数必须是 JSON 对象");
-        if (item.requires_algorithm && !params.algorithm) throw new Error("请在运行参数中指定 algorithm");
+          throw new Error(t("运行参数必须是 JSON 对象"));
+        if (item.requires_algorithm && !params.algorithm) throw new Error(t("请在运行参数中指定 algorithm"));
         if (
           item.rollback &&
           !(await confirm({
@@ -65,36 +66,36 @@ function WorkflowPanel({ item, limits, dag, refresh, onDirty, canConfigure, relo
             ]
               .filter(Boolean)
               .join(" / "),
-            description: "将触发回滚任务并切换在线版本。",
+            description: t("将触发回滚任务并切换在线版本。"),
             danger: true,
           }))
         )
           return;
         setBusy(true);
         await api(`${path}/runs`, { method: "POST", body: { conf: params } });
-        setMessage(`已触发 ${item.name}`);
+        setMessage(t("已触发 {0}", item.name));
         setRunsRevision((n) => n + 1);
-        setTab("运行记录");
+        setTab(t("运行记录"));
       } else {
         if (
           !(await confirm({
-            action: dag.is_paused ? "启用调度" : "暂停调度",
+            action: dag.is_paused ? t("启用调度") : t("暂停调度"),
             target: item.id,
             description: dag.is_paused
-              ? "Airflow 将恢复对该任务的调度。"
-              : "后续定时运行将暂停，已经启动的任务会继续执行。",
+              ? t("Airflow 将恢复对该任务的调度。")
+              : t("后续定时运行将暂停，已经启动的任务会继续执行。"),
             danger: !dag.is_paused,
           }))
         )
           return;
         setBusy(true);
         await api(path, { method: "PATCH", body: { is_paused: !dag.is_paused } });
-        setMessage(dag.is_paused ? "DAG 已启用" : "DAG 已暂停");
+        setMessage(dag.is_paused ? t("DAG 已启用") : t("DAG 已暂停"));
         refresh();
       }
     } catch (reason) {
       setError(
-        reason instanceof SyntaxError ? "运行参数需要有效的 JSON 对象" : errorMessage(reason, "Airflow 操作失败"),
+        reason instanceof SyntaxError ? t("运行参数需要有效的 JSON 对象") : errorMessage(reason, t("Airflow 操作失败")),
       );
     } finally {
       setBusy(false);
@@ -108,10 +109,10 @@ function WorkflowPanel({ item, limits, dag, refresh, onDirty, canConfigure, relo
         {dag && (
           <div className="actions">
             <button onClick={() => void action("toggle")} disabled={busy}>
-              {dag.is_paused ? "启用" : "暂停"}
+              {dag.is_paused ? t("启用") : t("暂停")}
             </button>
             <button className="primary" onClick={() => void action("trigger")} disabled={busy}>
-              立即运行
+              {t("立即运行")}
             </button>
           </div>
         )}
@@ -120,22 +121,22 @@ function WorkflowPanel({ item, limits, dag, refresh, onDirty, canConfigure, relo
         <>
           <p className="muted">{dag.description || item.id}</p>
           <details className="dag-trigger">
-            <summary>运行参数 · {dag.timetable_summary || "手动调度"}</summary>
+            <summary>{t("运行参数 ·")} {dag.timetable_summary || t("手动调度")}</summary>
             <input
-              aria-label="运行参数 JSON"
+              aria-label={t("运行参数 JSON")}
               value={conf}
               onChange={(e) => setConf(e.target.value)}
-              placeholder={item.requires_algorithm ? '{"algorithm":"hot"}' : "可选 JSON 对象，留空使用 DAG 默认值"}
+              placeholder={item.requires_algorithm ? '{"algorithm":"hot"}' : t("可选 JSON 对象，留空使用 DAG 默认值")}
             />
           </details>
         </>
       )}
       <Notice inline error={error} message={message} />
       <div className="entity-tabs">
-        {["运行记录", "任务依赖", ...(algorithms ? ["调度配置"] : [])].map((name) => (
+        {[t("运行记录"), t("任务依赖"), ...(algorithms ? [t("调度配置")] : [])].map((name) => (
           <button
             key={name}
-            disabled={!dag && name !== "调度配置"}
+            disabled={!dag && name !== t("调度配置")}
             className={active === name ? "active" : ""}
             onClick={() => setTab(name)}
           >
@@ -143,10 +144,10 @@ function WorkflowPanel({ item, limits, dag, refresh, onDirty, canConfigure, relo
           </button>
         ))}
       </div>
-      {active === "运行记录" && <DagRuns key={`${reload}:${runsRevision}`} path={path} />}
-      {active === "任务依赖" && <DagDefinition key={reload} path={path} />}
+      {active === t("运行记录") && <DagRuns key={`${reload}:${runsRevision}`} path={path} />}
+      {active === t("任务依赖") && <DagDefinition key={reload} path={path} />}
       {algorithms && (
-        <div hidden={active !== "调度配置"}>
+        <div hidden={active !== t("调度配置")}>
           <DagConfigEditor key={reload} dagId={item.id} labels={algorithms} limits={limits} onDirty={onDirty} />
         </div>
       )}
@@ -171,9 +172,9 @@ export default function AirflowPage({ canConfigure, catalog }: { canConfigure: b
     if (
       dirty &&
       !(await confirm({
-        action: "放弃修改",
-        target: selected?.id ?? "调度配置",
-        description: "尚未发布的调度配置将丢失。",
+        action: t("放弃修改"),
+        target: selected?.id ?? t("调度配置"),
+        description: t("尚未发布的调度配置将丢失。"),
         danger: true,
       }))
     )
@@ -190,19 +191,19 @@ export default function AirflowPage({ canConfigure, catalog }: { canConfigure: b
     <main>
       <PageHeader
         eyebrow="AIRFLOW CONTROL"
-        title="Airflow 自动化"
-        subtitle="按任务查看运行记录与依赖，管理每日召回的调度配置"
+        title={t("Airflow 自动化")}
+        subtitle={t("按任务查看运行记录与依赖，管理每日召回的调度配置")}
       >
-        <RefreshButton onClick={() => select()}>刷新状态</RefreshButton>
+        <RefreshButton onClick={() => select()}>{t("刷新状态")}</RefreshButton>
       </PageHeader>
-      <Notice error={error && `Airflow 任务列表不可用。${error}`} />
+      <Notice error={error && t("Airflow 任务列表不可用。{0}", error)} />
       {!data && !error ? (
-        <div className="empty">正在读取 Airflow 任务…</div>
+        <div className="empty">{t("正在读取 Airflow 任务…")}</div>
       ) : (
         <section className="dag-layout">
           <div className="dag-list panel">
             <div className="panel-title">
-              <span>自动化任务</span>
+              <span>{t("自动化任务")}</span>
               <b>{items.length}</b>
             </div>
             {sections.map((group) => (
@@ -222,7 +223,7 @@ export default function AirflowPage({ canConfigure, catalog }: { canConfigure: b
                         {item.name !== item.id && <small>{item.id}</small>}
                       </span>
                       <i className={`state ${dag && !dag.is_paused ? "running" : "paused"}`}>
-                        {!dag ? "仅配置" : dag.is_paused ? "已暂停" : "已启用"}
+                        {!dag ? t("仅配置") : dag.is_paused ? t("已暂停") : t("已启用")}
                       </i>
                     </button>
                   );
@@ -242,7 +243,7 @@ export default function AirflowPage({ canConfigure, catalog }: { canConfigure: b
               onDirty={setDirty}
             />
           ) : (
-            <div className="empty">暂无 Airflow 任务</div>
+            <div className="empty">{t("暂无 Airflow 任务")}</div>
           )}
         </section>
       )}

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useState } from "react";
 import { DataTable } from "../shared/Controls";
 import { dailyCsv, percent, type BusinessAnalytics } from "./metrics";
@@ -23,9 +24,9 @@ export function DailyReport({ data }: { data: BusinessAnalytics }) {
         <div className="view-toggle">
           {(
             [
-              ["traffic", "曝光与点击"],
-              ["orders", "点击与购买"],
-              ["table", "每日明细"],
+              ["traffic", t("曝光与点击")],
+              ["orders", t("点击与购买")],
+              ["table", t("每日明细")],
             ] as const
           ).map(([key, label]) => (
             <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>
@@ -34,15 +35,15 @@ export function DailyReport({ data }: { data: BusinessAnalytics }) {
           ))}
         </div>
         <button className="refresh" disabled={!rows.length} onClick={() => download(data)}>
-          导出每日 CSV
+          {t("导出每日 CSV")}
         </button>
       </div>
       {!rows.length ? (
-        <div className="empty">该范围内没有行为数据</div>
+        <div className="empty">{t("该范围内没有行为数据")}</div>
       ) : tab === "table" ? (
         <DataTable
-          label="每日指标"
-          columns={["日期 (UTC)", "曝光", "点击", "购买", "活跃物品", "GMV", "PV CTR", "PV CVR"]}
+          label={t("每日指标")}
+          columns={[t("日期 (UTC)"), t("曝光"), t("点击"), t("购买"), t("活跃物品"), "GMV", "PV CTR", "PV CVR"]}
         >
           {rows.map((r) => (
             <tr key={r.dt}>
@@ -76,13 +77,13 @@ export function DailyReport({ data }: { data: BusinessAnalytics }) {
           <div className="trend-legend">
             <span>
               <i />
-              {tab === "traffic" ? "曝光" : "点击"}
+              {tab === "traffic" ? t("曝光") : t("点击")}
             </span>
             <span>
               <b />
-              {tab === "traffic" ? "点击" : "购买"}
+              {tab === "traffic" ? t("点击") : t("购买")}
             </span>
-            <em>{tab === "traffic" ? "PV CTR · 点击 / 曝光" : "PV CVR · 购买 / 点击"}</em>
+            <em>{tab === "traffic" ? t("PV CTR · 点击 / 曝光") : t("PV CVR · 购买 / 点击")}</em>
           </div>
         </>
       )}

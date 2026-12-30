@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useState } from "react";
 import { LoadingState, Notice } from "../shared/Page";
 import { useResource } from "../shared/useResource";
@@ -10,13 +11,13 @@ type DagDetail = { dag: unknown; tasks: DagTask[]; config: unknown };
 export function DagDefinition({ path }: { path: string }) {
   const { data, error } = useResource<DagDetail>(path);
   const [selected, setSelected] = useState("");
-  if (!data) return <LoadingState error={error}>正在读取任务依赖…</LoadingState>;
+  if (!data) return <LoadingState error={error}>{t("正在读取任务依赖…")}</LoadingState>;
   const task = data.tasks.find((item) => item.task_id === selected) ?? data.tasks[0];
-  if (!task) return <div className="empty">暂无任务定义</div>;
+  if (!task) return <div className="empty">{t("暂无任务定义")}</div>;
   return (
     <section className="dag-definition">
       <div className="panel-title">
-        <span>任务定义与依赖</span>
+        <span>{t("任务定义与依赖")}</span>
         <small>{data.tasks.length} TASKS</small>
       </div>
       <div className="dag-task-list">
@@ -34,11 +35,11 @@ export function DagDefinition({ path }: { path: string }) {
       </div>
       <div className="dag-config-detail">
         <div>
-          <strong>任务配置 · {task.task_id}</strong>
+          <strong>{t("任务配置 ·")} {task.task_id}</strong>
           <pre>{JSON.stringify(task, null, 2)}</pre>
         </div>
         <div>
-          <strong>DAG 当前配置</strong>
+          <strong>{t("DAG 当前配置")}</strong>
           <pre>{JSON.stringify(data.config || data.dag, null, 2)}</pre>
         </div>
       </div>
@@ -51,7 +52,7 @@ function TaskLog({ path }: { path: string }) {
   if (error) return <Notice inline error={error} />;
   return (
     <pre className="task-log">
-      {(typeof data === "string" ? data : JSON.stringify(data, null, 2)) || "正在读取日志…"}
+      {(typeof data === "string" ? data : JSON.stringify(data, null, 2)) || t("正在读取日志…")}
     </pre>
   );
 }
@@ -59,7 +60,7 @@ function TaskLog({ path }: { path: string }) {
 function RunTasks({ path, run }: { path: string; run: string }) {
   const { data, error } = useResource<{ task_instances: TaskInstance[] }>(path);
   const [log, setLog] = useState("");
-  if (!data) return <LoadingState error={error}>正在读取任务状态…</LoadingState>;
+  if (!data) return <LoadingState error={error}>{t("正在读取任务状态…")}</LoadingState>;
   return (
     <div className="task-drawer">
       <div className="panel-title">
@@ -87,8 +88,8 @@ function RunTasks({ path, run }: { path: string; run: string }) {
 export function DagRuns({ path }: { path: string }) {
   const { data, error } = useResource<{ dag_runs: DagRun[] }>(`${path}/runs`);
   const [selected, setSelected] = useState("");
-  if (!data) return <LoadingState error={error}>正在读取运行记录…</LoadingState>;
-  if (!data.dag_runs.length) return <div className="empty">暂无运行记录</div>;
+  if (!data) return <LoadingState error={error}>{t("正在读取运行记录…")}</LoadingState>;
+  if (!data.dag_runs.length) return <div className="empty">{t("暂无运行记录")}</div>;
   return (
     <div className="run-list">
       {data.dag_runs.map((run) => (
