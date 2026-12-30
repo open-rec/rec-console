@@ -1,6 +1,15 @@
-# rec-console v0.2.6
+# OpenRec Console v0.2.7
 
-- Store publication history and experiment state in SQLite on Standalone and shared PostgreSQL on Cluster. Serialize concurrent publications and import legacy JSON on first use.
-- Expose metadata readiness and show how many servers have applied an experiment plan. Check delivery across all configured outboxes before promotion.
+- Build item and user Runtime graphs from the component library supplied by rec-server. Check port types and dependencies before publishing.
+- Record catalog definitions and runtime changes in SQLite or PostgreSQL. Expose version history and synchronization state through the management API.
+- Separate configuration, storage and domain services. Allow the console image build to select a Python package index.
 
-For deployment and rollback, follow the [OpenRec v0.2.6 release notes](https://github.com/open-rec/openrec/blob/v0.2.6/RELEASE_NOTES.md).
+## Upgrade and rollback
+
+Upgrade rec-server first and back up console metadata. Keep PostgreSQL
+credentials aligned across Cluster applications. Verify the component library,
+validate an existing graph and review [publication records](https://github.com/open-rec/rec-console/blob/v0.2.7/docs/api.md#catalog-and-publication-records)
+after restart.
+
+For rollback, stop publications, restore compatible graphs and use the saved
+metadata with the previous console image. Keep the console on a trusted network.

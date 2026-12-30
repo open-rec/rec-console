@@ -43,3 +43,10 @@ use the same control-plane APIs as other recall tables. `EMBEDDING_MODEL` and
 The daily item DAG excludes `query_title_emb` by default to avoid GPU/vLLM dependencies
 in CI. GPU deployments can explicitly add it; existing published configs
 must add it explicitly. The release UI also lists all three user-similarity tables.
+
+## Release history
+
+The index page shows the last 20 operations for the selected serving alias.
+The SQL history survives index cleanup. Only retained Elasticsearch releases
+can be switched back online. If a switch times out, refresh to check the alias
+before attempting another change. See [publication recovery](deployment.md#recover-an-interrupted-publication).

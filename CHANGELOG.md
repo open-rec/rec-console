@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.7 — 2026-12-30
+
+- Build item and user Runtime graphs from the component library supplied by rec-server. Check port types and dependencies before publishing.
+- Record catalog definitions and runtime changes in SQLite or PostgreSQL. Expose version history and synchronization state through the management API.
+- Separate configuration, storage and domain services. Allow the console image build to select a Python package index.
+
 ## 0.2.6 — 2026-12-29
 
 - Store publication history and experiment state in SQLite on Standalone and shared PostgreSQL on Cluster. Serialize concurrent publications and import legacy JSON on first use.

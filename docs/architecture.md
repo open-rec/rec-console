@@ -10,34 +10,60 @@ unchanged.
 
 ```text
 rec_console/
-├── main.py
+├── main.py             # Application assembly and static assets
+├── api/                # Router composition, middleware, HTTP errors, shared DTOs
+├── config/             # Deployment capabilities, paths and environment settings
+├── resources/          # Bundled workflow catalog and versioned SQL
+├── infrastructure/
+│   ├── client/         # Transport and service-specific clients
+│   ├── database/       # SQL connections, transactions, migration and records
+│   └── lock/           # Local file locks and PostgreSQL advisory locks
 ├── module/
-│   ├── recall/       # Recall index preparation, activation and rollback
-│   ├── entities/     # Online entity diagnostics
-│   ├── serving/      # Serving graphs, routing and experiments
-│   ├── monitor/      # Dependency health and Grafana proxy
-│   ├── analytics/    # Business analytics queries
-│   ├── airflow/      # Versioned DAG configuration, execution, task state and logs
-│   └── model/        # Features, training and model releases
-├── config/           # Settings, capabilities, middleware and shared config schemas
-└── infrastructure/   # HTTP transport, Airflow client and publication lock
+│   ├── catalog/        # Workflow, algorithm, feature and artifact snapshots
+│   ├── runtime/        # Serving graphs, routing, publication and synchronization
+│   ├── experiment/     # A/B revisions, lifecycle, metrics and reports
+│   ├── recall/         # Index preparation, validation, activation and rollback
+│   ├── model/          # Training, artifact validation and activation history
+│   ├── airflow/        # DAG configuration, scheduling, runs and logs
+│   ├── entities/       # Entity diagnostics
+│   ├── analytics/      # Business analytics
+│   └── monitor/        # Readiness, dependency health and Grafana proxy
+└── manage.py           # Offline migration and recovery commands
 ```
 
-Each business module owns its `router.py` and, where needed, `schemas.py`.
-Implementation files follow the module's responsibilities: small modules use a
-client or service, while model management separates training from releases.
-The Airflow module owns `dag_config.py` and both sets of HTTP routes. Monitoring
-uses module services for dependency checks. Shared packages must not import business
-modules. Add common helpers only when there is an actual shared responsibility.
-Tests import implementations from their owning packages.
+A module owns its HTTP routes, input models and business rules. Clients own
+upstream paths, credentials, timeouts and response formats. The infrastructure
+and configuration packages have no dependency on business modules. Workflow
+defaults and available algorithms come from the packaged
+[Airflow catalog](airflow.md). The existing seven UI pages use these modules.
 
 ### Publication and recovery
 
-Standalone stores console metadata in SQLite on its own volume and serializes local
-publications with a file lock. The server has a separate runtime snapshot. Cluster
-uses PostgreSQL for shared metadata and advisory locking across console processes.
-Keep the same database and credentials on every replica. The readiness route
-`/ready` checks the metadata backend before the gateway admits traffic.
+| Record | Purpose |
+|---|---|
+| `console_catalog` | Immutable snapshots keyed by kind, resource, version and digest |
+| `console_runtime` | Last confirmed state and the latest recorded observation per resource |
+| `console_operations` | Operation ID, actor, reason, version transition, outcome and timestamps |
+| `console_experiments` and `console_reports` | Experiment registry by AB ID and report batches by revision |
+| `console_schema` and `openrec_documents` | Installed schema version and preserved upgrade inputs |
+
+Catalog registration happens when a source is read or published. Reloading the
+same definition is idempotent. A catalog entry alone never activates a resource.
+The console stores metadata only. rec-server owns graphs, routes and live plans.
+rank-engine owns loaded models. Elasticsearch owns serving aliases. Airflow
+reads published DAG files and owns run state. Released model binaries stay on
+the artifact volume.
+
+1. Acquire a writer lock and commit a `PENDING` operation. One unresolved
+   operation is allowed per resource.
+2. Call the owner outside the SQL transaction. A definitive refusal records
+   `REJECTED`. An ambiguous result keeps the operation pending.
+3. Verify the result with the owner. Commit the version, runtime pointer and
+   `CONFIRMED` operation together. A later read can complete an interrupted
+   confirmation. Graph snapshots preserve JSON map order for rec-server checksums.
+
+See [storage and recovery](deployment.md#metadata-storage) for upgrade steps.
+`/ready` checks the database before the gateway admits traffic.
 
 In replicated Cluster deployments, use the gateway for runtime and model operations.
 `OPENREC_FACT_REPLICAS` lists individual server addresses so the report can check
@@ -48,7 +74,7 @@ promotion. See the [application recovery guide](https://github.com/open-rec/open
 
 ### Upstream calls
 
-Use `rec_console/infrastructure/http.py` for upstream HTTP requests. `request_json`
+Use `rec_console/infrastructure/client/http.py` for upstream HTTP requests. `request_json`
 handles encoding, response parsing and transport errors. The business clients
 own service paths, authentication and response envelopes. Grafana uses `fetch`
 in a worker thread so the proxy can return binary content, the upstream status
@@ -57,6 +83,7 @@ and selected response headers. Elasticsearch retains its native client.
 | Operation | Socket timeout in seconds |
 |---|---:|
 | rec-server graph, recall preview and entity queries | 5 |
+| Graph publication, rollback, routing or plan preparation | 60 |
 | Airflow token request and API request | 10 and 15 |
 | Model metadata and feature validation | 15 |
 | rank-engine current model and model activation | 10 and 60 |
@@ -89,10 +116,16 @@ capability checks. Put page logic and page-specific types under `airflow/`, `ana
 
 ## Editing and confirming changes
 
-The Runtime tab of `OnlineExperiments` composes `ExperimentPanel`, `GraphCanvas` and `NodeEditor`.
-`useServingGraph` coordinates the selected experiment and published snapshot.
-`draft.ts` applies node edits, presets and timeout validation. Changes are local
-until publication. Switching experiments clears the current snapshot.
+The Runtime tab of `OnlineExperiments` loads the graph and component catalog
+from rec-server. `ComponentLibrary` presents templates and copy actions.
+`GraphCanvas`, `PortEditor` and `NodeEditor` display the selected instance,
+its compatible links and its configuration. `topology.ts` updates the draft
+and channel references. `draft.ts` handles node edits, presets and timeouts.
+The rec-server compiler checks the complete graph again on publication.
+
+`useServingGraph` keeps the loaded checksum separate from the draft. Item
+histories use the Runtime name. User graph history uses `user:default` so that
+a rollback cannot select an item snapshot. Only confirmed changes enter history.
 
 The **排序模型** page separates the feature catalog, training form, feature
 selection, recent runs and online deployment. `useTrainingDraft` keeps selections

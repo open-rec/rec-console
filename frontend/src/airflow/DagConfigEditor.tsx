@@ -1,3 +1,4 @@
+import { PublicationHistory, VersionDiff } from "../shared/PublicationHistory";
 import { useConfirm } from "../shared/ConfirmDialog";
 import { Field, NumberField } from "../shared/Controls";
 import { api, errorMessage } from "../shared/api";
@@ -17,7 +18,8 @@ type DagConfig = {
 type Release = {
   version: string | null;
   config: DagConfig;
-  history: { version: string }[];
+  history: { version: string; config?: DagConfig }[];
+  file_synced?: boolean;
   airflow_reparse?: "requested" | "pending";
   warning?: string;
 };
@@ -34,6 +36,7 @@ export default function DagConfigEditor({ dagId, labels, limits, onDirty }: Prop
   const path = `/api/dag-configs/${encodeURIComponent(dagId)}`;
   const { data, error } = useResource<Release>(path);
   const [release, setRelease] = useState<Release>();
+  const [compare, setCompare] = useState("");
   const [draft, setDraft] = useState<DagConfig>();
   const [busy, setBusy] = useState("");
   const [failure, setFailure] = useState("");
@@ -41,6 +44,7 @@ export default function DagConfigEditor({ dagId, labels, limits, onDirty }: Prop
   if (!current) return <LoadingState error={error}>正在读取调度配置…</LoadingState>;
 
   const config = draft ?? current.config;
+  const selected = current.history.find((item) => item.version === compare);
   const order = [...config.algorithms, ...Object.keys(labels).filter((item) => !config.algorithms.includes(item))];
 
   function change(fields: Partial<DagConfig>) {
@@ -77,6 +81,7 @@ export default function DagConfigEditor({ dagId, labels, limits, onDirty }: Prop
         body: action === "publish" ? config : {},
       });
       setRelease(next);
+      setCompare("");
       setDraft(undefined);
       onDirty(false);
     } catch (reason) {
@@ -187,6 +192,21 @@ export default function DagConfigEditor({ dagId, labels, limits, onDirty }: Prop
           })}
         </fieldset>
       </fieldset>
+      {current.file_synced === false && <div className="ops-warning">Airflow 共享配置文件与记录不一致，请核对挂载。</div>}
+      {current.history.length > 1 && (
+        <div className="version-diff">
+          <Field label="历史版本对比">
+            <select value={compare} onChange={(e) => setCompare(e.target.value)}>
+              <option value="">选择历史配置</option>
+              {current.history.filter((r) => r.version !== current.version && r.config).map((r) =>
+                <option key={r.version} value={r.version}>{r.version}</option>)}
+            </select>
+          </Field>
+          {selected?.config && selected.version !== current.version &&
+            <VersionDiff before={current.config} after={selected.config} />}
+        </div>
+      )}
+      <PublicationHistory key={current.version} kind="dag" resource={dagId} label="调度配置记录" />
       <div className="config-actions">
         <span>保留 {current.history.length} 个配置版本</span>
         <button

@@ -1,17 +1,45 @@
+import { useState } from "react";
+import { PublicationHistory, VersionDiff } from "../shared/PublicationHistory";
+import { ReplicaStatus } from "./ReplicaStatus";
+import type { ServingGraph } from "./graph";
 import { Notice, RefreshButton } from "../shared/Page";
 import { ExperimentPanel } from "./ExperimentPanel";
 import { GraphCanvas } from "./GraphCanvas";
 import { NodeEditor } from "./NodeEditor";
 import { useServingGraph } from "./useServingGraph";
 
+import { ComponentLibrary, PortEditor } from "./ComponentLibrary";
+import type { Target } from "./topology";
+import "./topology.css";
+
 export default function ServingGraphPage() {
-  const control = useServingGraph();
+  const [target, setTarget] = useState<Target>("item");
+  return <GraphWorkspace key={target} target={target} setTarget={setTarget} />;
+}
+
+function GraphWorkspace({ target, setTarget }: { target: Target; setTarget: (target: Target) => void }) {
+  const [compare, setCompare] = useState("");
+  const control = useServingGraph(target);
   const { snapshot, graph, experiment, busy, error, message, refresh, publish, rollback } = control;
   const { history = [], version, checksum } = snapshot ?? {};
+  const pending = snapshot?.publication?.status === "PENDING";
+  const { baseline } = control;
+  const selected = history.find((item) => item.version === compare)?.graph;
+  const fields = (g: ServingGraph) => ({
+    nodes: Object.fromEntries(g.nodes.map((node) => [node.name, node])),
+    edges: g.edges,
+  });
   return (
     <div className="runtime-editor">
       <div className="actions">
         <strong>Serving Graph</strong>
+        <div className="dag-switch" role="group" aria-label="推荐目标">
+          {(["item", "user"] as const).map((t) => (
+            <button key={t} disabled={busy} aria-pressed={t === target} onClick={() => setTarget(t)}>
+              {t === "item" ? "物品推荐" : "用户推荐"}
+            </button>
+          ))}
+        </div>
         <RefreshButton disabled={busy} onClick={refresh}>
           重新读取运行图
         </RefreshButton>
@@ -34,31 +62,82 @@ export default function ServingGraphPage() {
         </div>
       </section>
 
-      <ExperimentPanel {...control} />
+      {!busy && snapshot && <ReplicaStatus />}
+      {pending && (
+        <div className="ops-warning" role="status">
+          版本 {snapshot?.publication?.desired} 待确认。请重新读取运行图，确认前暂停发布和回滚。
+        </div>
+      )}
+      {snapshot?.publication?.status === "DRIFT" && (
+        <div className="ops-warning" role="status">
+          当前运行图与控制台记录不一致，请核对版本及校验值。
+        </div>
+      )}
+      {target === "item" ? (
+        <ExperimentPanel {...control} />
+      ) : (
+        <p className="dag-hint">用户推荐独立维护 default 运行图与发布历史。</p>
+      )}
+      {graph && control.catalog && (
+        <ComponentLibrary key={`library/${experiment}/${version}/${control.selected}`} {...control} />
+      )}
       <section className="serving-layout">
-        <GraphCanvas {...control} />
+        <div className="dag-column">
+          <GraphCanvas {...control} />
+          <PortEditor {...control} />
+        </div>
         <NodeEditor {...control} />
       </section>
       <section className="panel graph-release">
         <div className="panel-title">
           <span>方案发布与回滚</span>
-          <button className="primary" disabled={!graph || busy} onClick={() => void publish()}>
+          <button className="dag-action" disabled={!graph || busy} onClick={() => void control.validate()}>
+            校验运行图
+          </button>
+          <button className="primary" disabled={!graph || busy || pending} onClick={(event) => void publish(event.currentTarget)}>
             {busy ? "处理中…" : `发布方案 ${experiment}`}
           </button>
         </div>
+        <Notice inline error={error} message={message} />
         <div className="history-list">
           {history.length === 0 && <div className="empty">首次发布后将在此保留版本</div>}
           {history.map((item) => (
             <div key={item.version}>
               <code>{item.version}</code>
               <span>{item.published_at ? new Date(item.published_at).toLocaleString() : "—"}</span>
-              <button disabled={busy || item.version === version} onClick={() => void rollback(item.version)}>
-                {item.version === version ? "当前版本" : "回滚至此"}
-              </button>
+              <div className="version-actions">
+                {item.version !== version && item.graph && baseline && (
+                  <button
+                    aria-pressed={compare === item.version}
+                    onClick={() => setCompare(compare === item.version ? "" : item.version)}
+                  >
+                    {compare === item.version ? "收起差异" : "对比当前"}
+                  </button>
+                )}
+                <button
+                  disabled={busy || pending || item.version === version}
+                  onClick={() => void rollback(item.version)}
+                >
+                  {item.version === version ? "当前版本" : "回滚至此"}
+                </button>
+              </div>
             </div>
           ))}
+          {baseline && selected && compare !== version && (
+            <div className="version-diff">
+              <b>对比版本 {compare}</b>
+              <VersionDiff before={fields(baseline)} after={fields(selected)} />
+            </div>
+          )}
         </div>
       </section>
+      <PublicationHistory
+        key={experiment + version}
+        kind="graph"
+        resource={target === "item" ? experiment : "user:default"}
+        label="方案发布记录"
+      />
+      {target === "item" && <PublicationHistory kind="lifecycle" resource={experiment} label="方案启停记录" />}
       <footer>OpenRec Console · rec-server receives only validated full graph snapshots</footer>
     </div>
   );

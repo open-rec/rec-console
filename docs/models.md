@@ -33,11 +33,17 @@ rank-engine restart state are preserved. Standalone does not enable these pages.
 The **排序模型** module can submit LR, FM, or LightGBM training through `openrec_rank_model`, then lists
 evaluated immutable releases and their model type, AUC, sample count, feature dimension, and gate
 result. The DAG only retains releases that pass the gate; publication is a separate action.
-The console records an activation intent before requesting a load. It checks the path and
-target via `GET /model/current/{target}` before recording success. A timeout or interrupted
-write leaves a pending intent. Refresh the deployment view to reconcile it. If the model
-was never loaded, retry the same release after restoring connectivity. Other activations
-remain blocked until the pending operation is resolved.
+The console reads the manifest, checkpoint and fitted encoder from the release volume.
+File, SQLite and PostgreSQL metadata stores track activation intents and history.
+Before requesting a load the console records an intent with both artifact digests.
+It verifies the target and path via `GET /model/current/{target}`. Managed deployments
+also confirm the artifact digests and the revision returned by a successful load.
+A timeout, interrupted write or unconfirmed commit (1008) leaves a pending intent.
+Refresh the deployment view to reconcile it. Further loads for that target
+remain blocked while the original operation is unresolved. If the owner never
+applied the change, follow [publication recovery](deployment.md#recover-an-interrupted-publication).
+The deployment view shows the responding ranker’s current and desired revision
+alongside recent publication records.
 
 Default rollback uses the previous distinct successful activation retained for the target.
 Use scene `global` to include all training scenes. The deployment view shows the exact

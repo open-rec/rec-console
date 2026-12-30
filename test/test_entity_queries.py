@@ -1,6 +1,6 @@
 import json
 
-from rec_console.module.entities.client import EntityQueryClient
+from rec_console.infrastructure.client.entities import EntityQueryClient
 
 
 class Response:

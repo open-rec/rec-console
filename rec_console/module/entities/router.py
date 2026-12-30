@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 
-from rec_console.module.entities.client import EntityQueryClient
+from rec_console.infrastructure.client.entities import EntityQueryClient
 from rec_console.module.entities.search import ItemSearch, UserSearch, search
 
 router = APIRouter()

@@ -9,12 +9,12 @@ from urllib.error import HTTPError, URLError
 
 import pytest
 
-from rec_console.infrastructure.airflow_client import AirflowClient, AirflowError
-from rec_console.infrastructure.http import UpstreamError, request_json
-from rec_console.module.analytics.client import AnalyticsClient
+from rec_console.infrastructure.client.airflow import AirflowClient, AirflowError
+from rec_console.infrastructure.client.http import UpstreamError, request_json
+from rec_console.infrastructure.client.analytics import AnalyticsClient
 from rec_console.module.model.training import ModelTraining
 from rec_console.module.monitor.router import _fetch_grafana
-from rec_console.module.serving.service import RecServerClient
+from rec_console.module.runtime.service import RecServerClient
 
 
 def http_error(code, payload):
@@ -34,8 +34,9 @@ def test_timeout_does_not_retry_mutation(reason):
     assert failure.value.timed_out
     send.assert_called_once()
     request = send.call_args.args[0]
-    assert request.get_method() == "POST"
-    assert send.call_args.kwargs == {"timeout": 5}
+    assert request.get_method() == "PUT"
+    assert request.headers["X-graph-target"] == "item"
+    assert send.call_args.kwargs == {"timeout": 60}
     assert request.headers["X-graph-version"] == "v1"
     assert request.headers["X-ab-experiment"] == "blue"
     assert request.headers["X-openrec-token"] == "fixture"
@@ -103,3 +104,14 @@ def test_analytics_uses_long_timeout_and_separate_cache_per_runner():
             client = AnalyticsClient(f"http://runner-{i}")
             assert client.query("2026-01-01", "2026-01-02", refresh=(i == 1))["rows"] == i
     assert [call.kwargs["timeout"] for call in send.call_args_list] == [7200, 7200]
+
+
+def test_complete_graph_publication_preserves_target_and_stale_write_check():
+    with patch("urllib.request.urlopen", side_effect=http_error(400, {"msg": "rejected"})) as send:
+        client = RecServerClient(target="user", token="fixture")
+        with pytest.raises(UpstreamError, match="rejected"):
+            client.activate({"nodes": [], "edges": []}, "v2", expected="old")
+    request = send.call_args.args[0]
+    assert request.get_method() == "PUT"
+    assert request.headers["X-graph-target"] == "user"
+    assert request.headers["X-expected-checksum"] == "old"

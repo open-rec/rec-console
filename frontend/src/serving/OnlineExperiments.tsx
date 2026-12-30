@@ -1,3 +1,4 @@
+import { PublicationHistory } from "../shared/PublicationHistory";
 import { useState } from "react";
 import { api, errorMessage } from "../shared/api";
 import { useConfirm } from "../shared/ConfirmDialog";
@@ -378,6 +379,7 @@ export default function OnlineExperiments() {
           save={route}
         />
       )}
+      {tab === 1 && <PublicationHistory key={refresh} kind="routing" resource="item" label="路由变更记录" />}
       {tab === 2 && (
         <>
           {live.length > 0 && (

@@ -2,8 +2,7 @@
 
 [OpenRec Console](../README.md)
 
-Run backend tests from the repository root; they use fakes and temporary directories rather than a
-live cluster:
+Run backend tests from the repository root. The default suite uses local fixtures and temporary directories.
 
 ```shell
 python -m pip install -r requirements.txt pytest
@@ -55,6 +54,14 @@ npm run dev
 The production Dockerfile builds the frontend first and serves its static output from the FastAPI
 application. CI tests Python 3.12 and builds the frontend with Node.js 22; the runtime build stage
 currently uses Node.js 20.
+
+## Database integration
+
+SQLite runs in the default suite. Set `OPENREC_TEST_METADATA_URL` to a dedicated
+PostgreSQL test database to exercise both backends. The test user needs permission
+to create schemas. Each test creates and drops its own schema. CI supplies
+PostgreSQL 15. Use `python -m pytest -q test/runtime test/catalog test/experiment`
+for focused recovery and upgrade checks.
 
 ## Elasticsearch integration
 

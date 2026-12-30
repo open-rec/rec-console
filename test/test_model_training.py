@@ -80,7 +80,7 @@ def test_training_catalog_uses_offline_gateway(monkeypatch):
     monkeypatch.setenv("RANK_ENGINE_URL", "http://offline-rank:8123")
     monkeypatch.setenv("REC_ALGORITHM_URL", "http://offline-runner:8090")
     monkeypatch.setattr(
-        service,
+        service.client,
         "_request",
         lambda base, path, payload=None: calls.append((base, path)) or {},
     )

@@ -10,7 +10,8 @@ FROM python:3.12-slim
 
 WORKDIR /opt/rec-console
 COPY requirements.txt .
-RUN pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ -r requirements.txt
+ARG CONSOLE_PIP_INDEX_URL=https://pypi.org/simple
+RUN pip install --no-cache-dir --index-url "${CONSOLE_PIP_INDEX_URL}" -r requirements.txt
 COPY rec_console ./rec_console
 COPY --from=frontend /opt/rec-console/frontend/dist ./rec_console/static
 

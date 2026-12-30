@@ -6,7 +6,7 @@ from elasticsearch import ApiError, NotFoundError, TransportError
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from rec_console.module.entities.client import EntityQueryClient
+from rec_console.infrastructure.client.entities import EntityQueryClient
 from rec_console.module.recall.service import create_manager
 
 PAGE_SIZE = 10

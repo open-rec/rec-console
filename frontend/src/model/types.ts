@@ -33,7 +33,9 @@ export type Catalog = {
   models: Record<Kind, Record<Target, Selection>>;
   training_models?: Record<Kind, Record<Target, Selection>>;
 };
+type ArtifactDigests = { model: string; feature: string };
 export type Release = {
+  digests?: ArtifactDigests;
   version: string;
   scene: string;
   model_type: Kind;
@@ -57,6 +59,7 @@ export type Releases = {
   releases: Release[];
 };
 export type LoadedModel = {
+  digests?: ArtifactDigests;
   path: string;
   type?: string;
   dim?: number;
@@ -66,6 +69,13 @@ export type LoadedModel = {
   target_type?: Target;
 };
 export type Runtime = {
+  model_runtime?: {
+    managed: boolean;
+    current: Partial<Record<Target, number>>;
+    desired: Partial<Record<Target, number>>;
+    unavailable_targets: Target[];
+    source: Partial<Record<Target, string>>;
+  };
   ready: boolean;
   model_loaded: boolean;
   user_model_loaded: boolean;

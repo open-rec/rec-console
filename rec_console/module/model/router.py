@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, HTTPException
 
-from rec_console.infrastructure.http import UpstreamError
+from rec_console.infrastructure.client.http import UpstreamError
 from rec_console.module.model.releases import ModelReleaseStore
 from rec_console.module.model.schemas import (
     ModelPublishRequest,
@@ -10,6 +10,7 @@ from rec_console.module.model.schemas import (
     ModelTrainingRequest,
 )
 from rec_console.module.model.training import ModelTraining
+from rec_console.module.runtime.repository import PendingConflict
 
 router = APIRouter()
 
@@ -19,7 +20,7 @@ def _model_call(operation, *args):
         return operation(*args)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
-    except UpstreamError:
+    except (UpstreamError, PendingConflict):
         raise
     except (OSError, RuntimeError) as error:
         raise UpstreamError(str(error)) from error

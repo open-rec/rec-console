@@ -2,9 +2,8 @@
 
 from fastapi import APIRouter, HTTPException
 
-from rec_console.config.schemas import ConfigRollbackRequest
-from rec_console.config.workflows import DEFAULTS
-from rec_console.infrastructure.airflow_client import (
+from rec_console.api.schemas import ConfigRollbackRequest
+from rec_console.infrastructure.client.airflow import (
     AirflowClient,
     AirflowError,
 )
@@ -14,6 +13,7 @@ from rec_console.module.airflow.schemas import (
     DagTriggerRequest,
     DailyRecallConfigRequest,
 )
+from rec_console.module.catalog.workflows import DEFAULTS
 
 router = APIRouter()
 

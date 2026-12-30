@@ -8,6 +8,9 @@
 
 The FastAPI backend serves the React and TypeScript interface at `/`. Docker builds the
 frontend with Node.js 20 and frontend CI uses Node.js 22.
+Image builds use PyPI by default. Set `CONSOLE_PIP_INDEX_URL` to use a local
+mirror in either Compose deployment. The OpenRec Cluster launcher selects the
+Tsinghua mirror with `--local` unless you supply an explicit value.
 
 ## Start with Docker Compose
 
@@ -58,6 +61,9 @@ are intended only for the example environment; override the value for a shared d
 | `AIRFLOW_URL`, `AIRFLOW_USERNAME` | example Airflow service, `admin` | Airflow public API |
 | `AIRFLOW_PASSWORD`, `AIRFLOW_PASSWORD_FILE` | unset | Airflow Simple Auth credential source |
 | `RANK_ENGINE_URL` | `http://rank-engine:8123` | Model activation and rollback |
+| `OPENREC_METADATA_URL` | Set by Compose | SQLite or shared PostgreSQL storage |
+| `OPENREC_FACT_REPLICAS` | unset | Comma-separated rec-server addresses for per-replica checks |
+| `REC_ALGORITHM_URL` | `http://rec-algorithm-runner:8090` | Feature catalog, validation and analytics |
 | `REC_CONSOLE_DATA_DIR` | `/var/lib/rec-console` | Shared graph/DAG/model history and recall/model publication locks |
 | `REC_CONSOLE_DATA` | unset | Legacy fallback when `REC_CONSOLE_DATA_DIR` is unset or empty |
 | `ANALYTICS_CACHE_SECONDS` | `300` | Business-query cache lifetime |
@@ -75,13 +81,10 @@ a deployment that used separate directories, consolidate retained histories into
 directory while the console is stopped; changing the variable does not move existing files.
 Mount persistent storage at the selected path in every worker.
 
-Recall mutations and rank-model publish/rollback operations use file locks in this shared data
-directory. All console workers must share this data volume. The model lock
-is per target (`item` or `user`) and spans runtime loading and recording the active release;
-rollback selects its candidate under the same lock. JSON state uses unique temporary files and
-atomic replacement. This serializes concurrent operations; it is not a distributed transaction
-with rank-engine, so a process crash or an ambiguous HTTP timeout still requires checking runtime
-state before retrying publication.
+SQLite uses file locks on the local volume. PostgreSQL uses advisory locks
+across workers. Graph, routing and A/B mutations share one lock. Model locks
+follow the target, recall locks follow the alias and DAG locks follow the workflow.
+A lock can span a service call. SQL transactions cover only local database changes.
 
 ## Metadata storage
 
@@ -91,11 +94,53 @@ Compose sets `OPENREC_METADATA_URL=sqlite` for Standalone. The database lives at
 distribution. Configure these values before startup. The image includes the PostgreSQL
 driver. A bare process with no URL keeps the legacy file backend.
 
-On first use the SQL store imports existing JSON under `serving_graph`, `experiments`
-and `models` within one transaction. Stop old writers before switching storage. Retain
-the source files as a backup. New writes go to the database. Publication locks span
-the remote request, while pending intents commit independently for recovery.
-Shared model artifacts, Airflow configuration and log mounts are still required.
+### Upgrade from JSON or the previous SQL store
+
+1. Stop all old writers and take a consistent backup of the database, console
+   volume, model artifacts and shared DAG configuration. Use the same persistent
+   mounts and database credentials as the deployment.
+2. From the new image run `python -m rec_console.manage migrate` once, or let
+   the first connection initialize the schema. The migration runs in a locked
+   transaction. A malformed record stops migration and fails readiness. Repair
+   the source and retry. No remote release is triggered.
+3. For a fresh store, migration imports graphs, experiments, models and both daily
+   DAG histories. For an existing SQL store the prior `openrec_documents` registry
+   takes precedence over stale files. DAG history still comes from the volume.
+   Older scene-specific model pointers remain under `legacy_model`. They cannot
+   replace global item or user activations.
+4. Check `/ready`, outstanding operations and actual versions in the console.
+   Repeated startup skips the completed migration. Old files and documents stay
+   available as upgrade inputs. Later writes go to the structured tables.
+   To downgrade, stop writers and restore the matching backup set first.
+
+### Recover an interrupted publication
+
+Refresh the relevant page to recheck the remote state. A matching version can
+finish confirmation without another publish. For a pending DAG the console can
+safely repeat the atomic file replacement. Confirm Airflow has parsed the file
+before relying on the new schedule. The console never changes remote state just
+because a runtime observation differs from its last confirmed record.
+
+For a SQL deployment inspect unresolved operations from the console environment.
+
+```shell
+python -m rec_console.manage pending
+```
+
+If a write was definitively **never applied**, stop all console writers, check
+the owner and its replicas, and rule out an in-flight update. Only then close
+the specific pending ID using an offline process with the same database settings.
+
+```shell
+python -m rec_console.manage reject "$OPERATION_ID" --verified-unapplied \
+  --actor "$OPERATOR" --reason "Checked all replicas after the request finished"
+```
+
+The command keeps the original attribution and adds a resolution record.
+It cannot undo a remote change or change the last confirmed version. Keep
+ambiguous operations pending until the outcome is known. A process running
+without a metadata URL uses legacy JSON storage and lacks the SQL audit log
+and offline commands.
 
 Use `/ready` for frequent HTTP checks against each replica and `/health` for dependency
 diagnostics. In Cluster set `OPENREC_FACT_REPLICAS` to the comma-separated URLs of all

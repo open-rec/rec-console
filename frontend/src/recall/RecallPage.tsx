@@ -1,3 +1,4 @@
+import { PublicationHistory } from "../shared/PublicationHistory";
 import { ItemLink } from "../entities/EntityDetails";
 import { useConfirm } from "../shared/ConfirmDialog";
 import { DataTable } from "../shared/Controls";
@@ -177,7 +178,7 @@ export default function RecallPage({ catalog }: { catalog: Catalog }) {
 
   const online = Object.values(data).filter((set) => channelStatus(set) === "在线").length;
   const offline = Object.keys(failures).length;
-  const locked = loading || !!working;
+  const locked = loading || !!working || current?.publication?.status === "PENDING";
 
   return (
     <main className="recall-page">
@@ -186,7 +187,7 @@ export default function RecallPage({ catalog }: { catalog: Catalog }) {
         title="召回索引管理"
         subtitle="查看、切换并安全回滚在线召回版本"
       >
-        <RefreshButton onClick={() => void load()} disabled={locked}>
+        <RefreshButton onClick={() => void load()} disabled={loading || !!working}>
           刷新状态
         </RefreshButton>
       </PageHeader>
@@ -254,6 +255,10 @@ export default function RecallPage({ catalog }: { catalog: Catalog }) {
           </button>
         </div>
 
+        {current?.publication?.status === "PENDING" && (
+          <div className="ops-warning">索引切换待确认，请刷新核对 {current.publication.desired}</div>
+        )}
+        {current && <PublicationHistory key={current.alias + active?.index} kind="recall" resource={current.alias} label="索引切换记录" />}
         <div className="release-list">
           {loading && <div className="empty">正在同步 Elasticsearch 状态…</div>}
           {!loading && current && !current.releases.length && <div className="empty">当前没有可用索引</div>}

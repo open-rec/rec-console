@@ -10,6 +10,9 @@ export function matchesModel(target: Target, release: Release, model?: LoadedMod
   const expected =
     release.runtime?.path ||
     (release.model && `/models/releases/${target}/${release.scene}/${release.version}/${release.model}`);
+  if (release.digests && model.digests &&
+      (release.digests.model !== model.digests.model || release.digests.feature !== model.digests.feature))
+    return false;
   return model.path === expected;
 }
 
@@ -26,6 +29,10 @@ export function RuntimeStatus({
   const loaded = target === "item" ? runtime?.model_loaded : runtime?.user_model_loaded;
   const ready = runtime?.targets_ready?.[target] ?? runtime?.ready;
   const active = releases?.active;
+  const sync = runtime?.model_runtime;
+  const current = sync?.current?.[target] ?? 0;
+  const desired = sync?.desired?.[target] ?? 0;
+  const unavailable = sync?.unavailable_targets?.includes(target);
   const pending = releases?.pending;
   const aligned = active && matchesModel(target, active, model);
   return (
@@ -50,6 +57,15 @@ export function RuntimeStatus({
           <strong>{!runtime ? "—" : loaded && ready ? "已加载 · 就绪" : "未就绪"}</strong>
         </div>
       </section>
+      {sync?.managed && (
+        <div className="replica-list" role="status">
+          <span className={current > 0 && current === desired && !unavailable ? "in-sync" : ""}>
+            当前响应实例 · {unavailable ? "存储不可用" : !desired ? "尚无共享版本" : current === desired ? "已同步" : "待同步"}
+            {current > 0 || desired > 0 ? ` · r${current} / r${desired}` : ""}
+            {sync.source?.[target] && ` · ${sync.source[target]}`}
+          </span>
+        </div>
+      )}
       {pending && (
         <div className="ops-warning" role="status">
           部署结果待核对 · {pending.scene}/{pending.version}，请刷新状态后再操作。
@@ -57,7 +73,7 @@ export function RuntimeStatus({
       )}
       {active && loaded && model?.path && !aligned && (
         <div className="ops-warning" role="status">
-          实际加载路径与最近发布记录不同。请在部署或回滚前核对下方模型路径。
+          实际加载的模型与最近发布记录不同。请在部署或回滚前核对模型路径和文件摘要。
         </div>
       )}
       {loaded && model && (
