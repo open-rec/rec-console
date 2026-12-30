@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { Field } from "../shared/Controls";
 import { api, errorMessage } from "../shared/api";
 import { Notice, PageHeader, RefreshButton } from "../shared/Page";
@@ -29,7 +30,7 @@ export default function AnalysisPage() {
         setData(await api<BusinessAnalytics>(`/api/analytics/business?${params}`));
       } catch (reason) {
         setData(null);
-        setError(errorMessage(reason, "分析任务失败"));
+        setError(errorMessage(reason, t("分析任务失败")));
       } finally {
         setBusy(false);
       }
@@ -47,15 +48,15 @@ export default function AnalysisPage() {
     <main>
       <PageHeader
         eyebrow="BUSINESS ANALYTICS"
-        title="数据分析大盘"
-        subtitle="基于 Hive 行为明细的流量、转化、商品活跃度与交易指标"
+        title={t("数据分析大盘")}
+        subtitle={t("基于 Hive 行为明细的流量、转化、商品活跃度与交易指标")}
       >
         <RefreshButton disabled={busy} onClick={() => void load(true)}>
-          强制刷新
+          {t("强制刷新")}
         </RefreshButton>
       </PageHeader>
       <div className="ops-tools date-presets">
-        <span>按 UTC 日期选择查询范围</span>
+        <span>{t("按 UTC 日期选择查询范围")}</span>
         {[1, 7, 30].map((days) => (
           <button
             key={days}
@@ -68,7 +69,7 @@ export default function AnalysisPage() {
               setError("");
             }}
           >
-            {days === 1 ? "今天" : `近 ${days} 天`}
+            {days === 1 ? t("今天") : t("近 {0} 天", days)}
           </button>
         ))}
       </div>
@@ -79,7 +80,7 @@ export default function AnalysisPage() {
           if (!busy) void load();
         }}
       >
-        <Field label="开始日期">
+        <Field label={t("开始日期")}>
           <input
             disabled={busy}
             required
@@ -88,7 +89,7 @@ export default function AnalysisPage() {
             onChange={(event) => setDateFrom(event.target.value)}
           />
         </Field>
-        <Field label="结束日期">
+        <Field label={t("结束日期")}>
           <input
             disabled={busy}
             required
@@ -97,28 +98,28 @@ export default function AnalysisPage() {
             onChange={(event) => setDateTo(event.target.value)}
           />
         </Field>
-        <Field label="Scene（留空为全部）">
+        <Field label={t("Scene（留空为全部）")}>
           <input
             disabled={busy}
             value={scene}
             onChange={(event) => setScene(event.target.value)}
-            placeholder="全部 scene"
+            placeholder={t("全部 scene")}
           />
         </Field>
         <button className="primary" disabled={busy || !dateFrom || !dateTo} type="submit">
-          {busy ? "Spark 聚合中…" : "查询"}
+          {busy ? t("Spark 聚合中…") : t("查询")}
         </button>
       </form>
       <Notice error={error} />
       {data && (
         <div className="report-scope" role="status">
-          <strong>{data.scene || "全部场景"}</strong>
+          <strong>{data.scene || t("全部场景")}</strong>
           <span>
-            {data.date_from} → {data.date_to} · {data.cached ? "缓存结果" : "Spark 聚合"} · 有记录的日期{" "}
-            {data.daily.length} 天
+            {data.date_from} → {data.date_to} · {data.cached ? t("缓存结果") : t("Spark 聚合")} {t("· 有记录的日期")}{" "}
+            {data.daily.length} {t("天")}
           </span>
-          {changed && <span className="issue">查询条件已修改，下方仍为上次结果</span>}
-          {busy && <span>正在重新计算…</span>}
+          {changed && <span className="issue">{t("查询条件已修改，下方仍为上次结果")}</span>}
+          {busy && <span>{t("正在重新计算…")}</span>}
         </div>
       )}
       <section className="analytics-cards">
@@ -127,8 +128,8 @@ export default function AnalysisPage() {
           <strong>{summary ? percent(summary.pv_ctr, summary.exposes) : "—"}</strong>
           <small>
             {summary
-              ? `${summary.clicks.toLocaleString()} 点击 / ${summary.exposes.toLocaleString()} 曝光`
-              : "总点击数 / 总曝光数"}
+              ? t("{0} 点击 / {1} 曝光", summary.clicks.toLocaleString(), summary.exposes.toLocaleString())
+              : t("总点击数 / 总曝光数")}
           </small>
         </article>
         <article>
@@ -136,8 +137,8 @@ export default function AnalysisPage() {
           <strong>{summary ? percent(summary.uv_ctr, summary.browsing_users) : "—"}</strong>
           <small>
             {summary
-              ? `${summary.click_users.toLocaleString()} 点击用户 / ${summary.browsing_users.toLocaleString()} 浏览用户`
-              : "点击用户 / 浏览用户"}
+              ? t("{0} 点击用户 / {1} 浏览用户", summary.click_users.toLocaleString(), summary.browsing_users.toLocaleString())
+              : t("点击用户 / 浏览用户")}
           </small>
         </article>
         <article>
@@ -145,8 +146,8 @@ export default function AnalysisPage() {
           <strong>{summary ? percent(summary.pv_cvr, summary.clicks) : "—"}</strong>
           <small>
             {summary
-              ? `${summary.purchases.toLocaleString()} 购买 / ${summary.clicks.toLocaleString()} 点击`
-              : "购买次数 / 点击次数"}
+              ? t("{0} 购买 / {1} 点击", summary.purchases.toLocaleString(), summary.clicks.toLocaleString())
+              : t("购买次数 / 点击次数")}
           </small>
         </article>
         <article>
@@ -154,14 +155,14 @@ export default function AnalysisPage() {
           <strong>{summary ? percent(summary.uv_cvr, summary.click_users) : "—"}</strong>
           <small>
             {summary
-              ? `${summary.purchase_users.toLocaleString()} 购买用户 / ${summary.click_users.toLocaleString()} 点击用户`
-              : "购买用户 / 点击用户"}
+              ? t("{0} 购买用户 / {1} 点击用户", summary.purchase_users.toLocaleString(), summary.click_users.toLocaleString())
+              : t("购买用户 / 点击用户")}
           </small>
         </article>
         <article>
-          <span>活跃物品</span>
+          <span>{t("活跃物品")}</span>
           <strong>{summary ? summary.active_items.toLocaleString() : "—"}</strong>
-          <small>统计范围内产生过行为的去重商品数</small>
+          <small>{t("统计范围内产生过行为的去重商品数")}</small>
         </article>
         <article className="gmv">
           <span>GMV</span>
@@ -172,14 +173,14 @@ export default function AnalysisPage() {
           </strong>
           <small>
             {summary
-              ? `${summary.gmv_valid_orders.toLocaleString()} 笔购买事件含有效数量和价格`
-              : "购买数量 × 购买价格"}
+              ? t("{0} 笔购买事件含有效数量和价格", summary.gmv_valid_orders.toLocaleString())
+              : t("购买数量 × 购买价格")}
           </small>
         </article>
       </section>
       {data && <DailyReport data={data} />}
       <footer>
-        CTR 和 CVR 按行为总量计算，分母为 0 时显示 —。GMV 仅计入数量和单价均为非负数的购买事件。
+        {t("CTR 和 CVR 按行为总量计算，分母为 0 时显示 —。GMV 仅计入数量和单价均为非负数的购买事件。")}
       </footer>
     </main>
   );

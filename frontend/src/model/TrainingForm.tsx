@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { Field, NumberField } from "../shared/Controls";
 import { FeatureSelector } from "./FeatureSelector";
 import type { Catalog, Kind, Selection, Training } from "./types";
@@ -20,12 +21,12 @@ export function TrainingForm({ catalog, draft, busy, train }: Props) {
       }}
     >
       <div className="panel-title">
-        <span>创建离线训练任务</span>
-        <small>生成版本后手动部署</small>
+        <span>{t("创建离线训练任务")}</span>
+        <small>{t("生成版本后手动部署")}</small>
       </div>
       <fieldset disabled={busy} className="model-training-fields">
         <div className="config-grid">
-          <Field label="模型类型">
+          <Field label={t("模型类型")}>
             <select
               value={training.model_type}
               onChange={(event) => setTraining({ ...training, model_type: event.target.value as Kind })}
@@ -35,7 +36,7 @@ export function TrainingForm({ catalog, draft, busy, train }: Props) {
               <option value="lightgbm">LightGBM</option>
             </select>
           </Field>
-          <Field label="业务日期">
+          <Field label={t("业务日期")}>
             <input
               type="date"
               required
@@ -43,16 +44,16 @@ export function TrainingForm({ catalog, draft, busy, train }: Props) {
               onChange={(event) => setTraining({ ...training, business_date: event.target.value })}
             />
           </Field>
-          <Field label="版本修订号">
+          <Field label={t("版本修订号")}>
             <input
               required
               pattern="r[0-9]{3,}"
-              title="例如 r001"
+              title={t("例如 r001")}
               value={training.revision}
               onChange={(event) => setTraining({ ...training, revision: event.target.value })}
             />
           </Field>
-          <Field label="训练场景范围" hint="global 使用全部场景，部署对该排序目标全局生效">
+          <Field label={t("训练场景范围")} hint={t("global 使用全部场景，部署对该排序目标全局生效")}>
             <input
               required
               value={training.scene}
@@ -61,21 +62,21 @@ export function TrainingForm({ catalog, draft, busy, train }: Props) {
           </Field>
 
           <NumberField
-            label="训练轮数"
+            label={t("训练轮数")}
             min={1}
             max={100}
             value={training.epochs}
             onChange={(epochs) => setTraining({ ...training, epochs })}
           />
           <NumberField
-            label="批量大小"
+            label={t("批量大小")}
             min={1}
             max={65536}
             value={training.batch_size}
             onChange={(batch_size) => setTraining({ ...training, batch_size })}
           />
           <NumberField
-            label="验证集比例"
+            label={t("验证集比例")}
             min={0.01}
             max={0.99}
             step="any"
@@ -83,7 +84,7 @@ export function TrainingForm({ catalog, draft, busy, train }: Props) {
             onChange={(validation_ratio) => setTraining({ ...training, validation_ratio })}
           />
           <NumberField
-            label="最低 AUC"
+            label={t("最低 AUC")}
             min={0}
             max={1}
             step="any"
@@ -92,7 +93,7 @@ export function TrainingForm({ catalog, draft, busy, train }: Props) {
           />
           {training.model_type === "fm" && (
             <NumberField
-              label="FM 隐向量维度"
+              label={t("FM 隐向量维度")}
               min={1}
               max={256}
               value={training.factor_dim}
@@ -104,16 +105,16 @@ export function TrainingForm({ catalog, draft, busy, train }: Props) {
       </fieldset>
       {unsupported && (
         <p role="alert">
-          复制的版本包含当前不再支持的特征，请重新选择配置。
+          {t("复制的版本包含当前不再支持的特征，请重新选择配置。")}
           <button type="button" onClick={draft.reset}>
-            恢复默认特征
+            {t("恢复默认特征")}
           </button>
         </p>
       )}
       <div className="config-actions">
-        <span>用户和候选各选至少一个特征。动态特征按需选择。</span>
+        <span>{t("用户和候选各选至少一个特征。动态特征按需选择。")}</span>
         <button className="primary" disabled={!ready} type="submit">
-          {busy ? "提交中…" : "开始训练"}
+          {busy ? t("提交中…") : t("开始训练")}
         </button>
       </div>
     </form>

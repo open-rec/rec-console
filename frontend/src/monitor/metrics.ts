@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 // Use the provisioned Grafana datasource through the same-origin console proxy.
 const queries = {
   recommend: 'sum(rate(openrec_api_requests_total{api="recommend"}[5m]))',
@@ -32,10 +33,10 @@ export function snapshot(rows: Series[]) {
     time: rows.length ? new Date(rows[0].value[0] * 1000).toLocaleTimeString() : "",
     jobs,
     cards: [
-      ["推荐 QPS", value("recommend")?.toFixed(2)],
-      ["推送 QPS", value("push")?.toFixed(2)],
-      ["推荐 P95", value("p95")?.toFixed(1), "ms"],
-      ["推荐空列表率", empty === undefined ? undefined : (empty * 100).toFixed(2), "%"],
+      [t("推荐 QPS"), value("recommend")?.toFixed(2)],
+      [t("推送 QPS"), value("push")?.toFixed(2)],
+      [t("推荐 P95"), value("p95")?.toFixed(1), "ms"],
+      [t("推荐空列表率"), empty === undefined ? undefined : (empty * 100).toFixed(2), "%"],
     ],
   };
 }

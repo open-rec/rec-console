@@ -10,7 +10,7 @@ from rec_console.api.router import router
 from rec_console.infrastructure.client.http import UpstreamError
 from rec_console.module.runtime.repository import PendingConflict
 
-app = FastAPI(title="OpenRec Console", version="0.2.7")
+app = FastAPI(title="OpenRec Console", version="0.2.8")
 app.middleware("http")(middleware.reject_disabled_features)
 app.middleware("http")(middleware.attribution)
 app.add_exception_handler(UpstreamError, exceptions.upstream_error)

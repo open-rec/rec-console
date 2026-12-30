@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { GraphNode, ServingGraph } from "./graph";
 
 export function patchNode(graph: ServingGraph, name: string, patch: Partial<GraphNode>): ServingGraph {
@@ -9,7 +10,7 @@ export function patchNode(graph: ServingGraph, name: string, patch: Partial<Grap
 
 export function assembleGraph(graph: ServingGraph, name: string, content: string) {
   const invalid = graph.nodes.find((node) => !Number.isInteger(node.timeout) || node.timeout < 1);
-  if (invalid) throw new Error(`${invalid.name} 的超时必须为正整数`);
+  if (invalid) throw new Error(t("{0} 的超时必须为正整数", invalid.name));
   return patchNode(graph, name, { content: JSON.parse(content) });
 }
 

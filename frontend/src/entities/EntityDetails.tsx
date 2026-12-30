@@ -1,30 +1,31 @@
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { LoadingState } from "../shared/Page";
 import { useResource } from "../shared/useResource";
 
 export type Entity = Record<string, unknown>;
 const labels: Record<string, string> = {
-  id: "标识",
-  title: "标题",
-  name: "名称",
-  scene: "场景",
-  category: "类目",
-  subcategory: "子类目",
-  weight: "权重",
-  status: "状态码",
-  pubTime: "发布时间",
-  expireTime: "过期时间",
-  modifyTime: "修改时间",
-  loginTime: "登录时间",
-  registerTime: "注册时间",
-  tags: "标签",
-  age: "年龄",
-  city: "城市",
-  country: "国家",
-  gender: "性别码",
-  deviceId: "设备 ID",
-  phone: "手机号",
-  extFields: "扩展属性",
+  id: t("标识"),
+  title: t("标题"),
+  name: t("名称"),
+  scene: t("场景"),
+  category: t("类目"),
+  subcategory: t("子类目"),
+  weight: t("权重"),
+  status: t("状态码"),
+  pubTime: t("发布时间"),
+  expireTime: t("过期时间"),
+  modifyTime: t("修改时间"),
+  loginTime: t("登录时间"),
+  registerTime: t("注册时间"),
+  tags: t("标签"),
+  age: t("年龄"),
+  city: t("城市"),
+  country: t("国家"),
+  gender: t("性别码"),
+  deviceId: t("设备 ID"),
+  phone: t("手机号"),
+  extFields: t("扩展属性"),
 };
 
 export function displayValue(key: string, value: unknown): string {
@@ -63,7 +64,7 @@ export function EntityDetails({ entity }: { entity: Entity }) {
       </dl>
       {extra && Object.keys(extra).length > 0 && (
         <>
-          <h3>扩展属性</h3>
+          <h3>{t("扩展属性")}</h3>
           <dl>
             {Object.entries(extra).map(([key, value]) => (
               <div key={key}>
@@ -75,7 +76,7 @@ export function EntityDetails({ entity }: { entity: Entity }) {
         </>
       )}
       <details>
-        <summary>原始 JSON</summary>
+        <summary>{t("原始 JSON")}</summary>
         <pre className="entity-json">{JSON.stringify(entity, null, 2)}</pre>
       </details>
     </div>
@@ -85,7 +86,7 @@ export function EntityDetails({ entity }: { entity: Entity }) {
 type Lookup = { kind: "user" | "item"; id: string };
 function EntityDialog({ id, kind, close }: Lookup & { close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const title = kind === "user" ? "用户详情" : "物品详情";
+  const title = kind === "user" ? t("用户详情") : t("物品详情");
   const { data, error } = useResource<Entity>(`/api/entities/${kind}s/${encodeURIComponent(id)}`);
   useEffect(() => {
     ref.current?.showModal();
@@ -97,10 +98,10 @@ function EntityDialog({ id, kind, close }: Lookup & { close: () => void }) {
           {title} · {id}
         </span>
         <button className="refresh" onClick={() => ref.current?.close()}>
-          关闭
+          {t("关闭")}
         </button>
       </div>
-      {data ? <EntityDetails entity={data} /> : <LoadingState error={error}>正在查询…</LoadingState>}
+      {data ? <EntityDetails entity={data} /> : <LoadingState error={error}>{t("正在查询…")}</LoadingState>}
     </dialog>
   );
 }

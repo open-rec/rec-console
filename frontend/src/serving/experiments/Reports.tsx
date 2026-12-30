@@ -1,3 +1,4 @@
+import { t, message } from "../../i18n";
 import { useState } from "react";
 import { useResource } from "../../shared/useResource";
 import { Notice } from "../../shared/Page";
@@ -12,20 +13,20 @@ const points = (n: number | null) => (n == null ? "—" : (100 * n).toFixed(2) +
 
 function Summary({ report: r }: { report: Report }) {
   const metrics: [string, (g: Record<string, number>) => number | string][] = [
-    ["入组用户", (g) => g.users],
-    ["首列表点击用户", (g) => g.converters],
-    ["首列表点击用户率", (g) => ratio(g.converters, g.users)],
-    ["推荐请求", (g) => g.requests],
-    ["有效曝光卡片", (g) => g.cards],
-    ["点击卡片", (g) => g.clicked],
-    ["卡片 CTR", (g) => ratio(g.clicked, g.cards)],
-    ["负反馈卡片", (g) => g.dislikes],
-    ["曝光物品数", (g) => g.items],
+    [t("入组用户"), (g) => g.users],
+    [t("首列表点击用户"), (g) => g.converters],
+    [t("首列表点击用户率"), (g) => ratio(g.converters, g.users)],
+    [t("推荐请求"), (g) => g.requests],
+    [t("有效曝光卡片"), (g) => g.cards],
+    [t("点击卡片"), (g) => g.clicked],
+    [t("卡片 CTR"), (g) => ratio(g.clicked, g.cards)],
+    [t("负反馈卡片"), (g) => g.dislikes],
+    [t("曝光物品数"), (g) => g.items],
     ["P99 · ms", (g) => (g.requests ? g.p99 : "—")],
-    ["错误 / 空列表", (g) => g.errors + " / " + g.empty],
-    ["超时 / 降级", (g) => g.timedOut + " / " + g.degraded],
-    ["缺失终态 / 跨组", (g) => g.missing + " / " + g.overlap],
-    ["归因异常", (g) => g.invalid],
+    [t("错误 / 空列表"), (g) => g.errors + " / " + g.empty],
+    [t("超时 / 降级"), (g) => g.timedOut + " / " + g.degraded],
+    [t("缺失终态 / 跨组"), (g) => g.missing + " / " + g.overlap],
+    [t("归因异常"), (g) => g.invalid],
   ];
   return (
     <>
@@ -33,20 +34,20 @@ function Summary({ report: r }: { report: Report }) {
         {r.plan.name} · r{r.plan.revision}
       </h2>
       <p>
-        {r.cluster ? "Cluster · Spark" : "Standalone · 本地诊断"} · 计算于 {stamp(r.asOf)}
+        {r.cluster ? "Cluster · Spark" : t("Standalone · 本地诊断")} {t("· 计算于")} {stamp(r.asOf)}
       </p>
       <p>
         {r.plan.scene} / guess ·{" "}
-        {r.definition.attribute ? r.definition.attribute + " = " + r.definition.value : "所有用户"} · 入组{" "}
+        {r.definition.attribute ? r.definition.attribute + " = " + r.definition.value : t("所有用户")} {t("· 入组")}{" "}
         {r.definition.trafficBps / 100}% · B {r.definition.bWeightBps / 100}%
       </p>
       <p>
-        {stamp(r.started)} 至 {r.stopped ? stamp(r.stopped) : "统计时刻"}
+        {stamp(r.started)} {t("至")} {r.stopped ? stamp(r.stopped) : t("统计时刻")}
       </p>
       <table>
         <thead>
           <tr>
-            <th>指标</th>
+            <th>{t("指标")}</th>
             <th>A</th>
             <th>B</th>
           </tr>
@@ -63,22 +64,22 @@ function Summary({ report: r }: { report: Report }) {
         </tbody>
       </table>
       <p>
-        <b>B − A　{points(r.delta)}</b>　95% 区间 {r.interval?.map(points).join(" 至 ") || "—"}
+        <b>B − A　{points(r.delta)}</b>　{t("95% 区间")} {r.interval?.map(points).join(t(" 至 ")) || "—"}
       </p>
       <p>
-        分组比例检验 p = {r.srm?.toPrecision(3) ?? "—"} · 丢失记录 {r.lost}
+        {t("分组比例检验 p =")} {r.srm?.toPrecision(3) ?? "—"} {t("· 丢失记录")} {r.lost}
       </p>
       {r.blockers.length ? (
         <div className="ab-warning">
-          <strong>暂不可推广</strong>
+          <strong>{t("暂不可推广")}</strong>
           <ul>
             {r.blockers.map((b) => (
-              <li key={b}>{b}</li>
+              <li key={b}>{message(b)}</li>
             ))}
           </ul>
         </div>
       ) : (
-        <strong>符合报表条件，等待人工复核</strong>
+        <strong>{t("符合报表条件，等待人工复核")}</strong>
       )}
     </>
   );
@@ -121,8 +122,8 @@ function Column({
   return (
     <section className="panel ab-box">
       <div className="actions">
-        <select aria-label="报表批次" value={batch} onChange={(e) => choose(e.target.value)}>
-          <option value="latest">最新报表</option>
+        <select aria-label={t("报表批次")} value={batch} onChange={(e) => choose(e.target.value)}>
+          <option value="latest">{t("最新报表")}</option>
           {data?.batches.map((b) => (
             <option key={b} value={b}>
               {stamp(Number(b.split("-")[1]))}
@@ -130,7 +131,7 @@ function Column({
           ))}
         </select>
         <button disabled={busy || loading} onClick={compute}>
-          {busy ? "正在计算…" : "计算报表"}
+          {busy ? t("正在计算…") : t("计算报表")}
         </button>
       </div>
       <Notice inline error={failure || error} />
@@ -139,12 +140,12 @@ function Column({
           <Summary report={r} />
           {onPromote && canPromote && batch === "latest" && !r.blockers.length && (
             <button className="primary" disabled={busy || loading} onClick={() => onPromote(r.id)}>
-              复核水位并推广 B 组
+              {t("复核水位并推广 B 组")}
             </button>
           )}
         </>
       ) : (
-        !loading && <p>暂无报表。启动实验并接入曝光与点击后，可按需计算。</p>
+        !loading && <p>{t("暂无报表。启动实验并接入曝光与点击后，可按需计算。")}</p>
       )}
     </section>
   );
@@ -168,9 +169,9 @@ export function Reports({
     <>
       <div className="panel ab-box">
         <label>
-          并排查看
+          {t("并排查看")}
           <select value={other} onChange={(e) => set(e.target.value)}>
-            <option value="">仅当前修订</option>
+            <option value="">{t("仅当前修订")}</option>
             {rows.flatMap((r) =>
               r.revisions.map((v) => {
                 const value = r.plan.ab_id + "/" + v;
@@ -184,8 +185,7 @@ export function Reports({
           </select>
         </label>
         <p>
-          首列表点击用户率以首次分配的全部用户为分母。曝光需在返回后 5 分钟内，点击需在曝光后 30
-          分钟内。跨实验和跨修订只做描述性比较。
+          {t("首列表点击用户率以首次分配的全部用户为分母。曝光需在返回后 5 分钟内，点击需在曝光后 30 分钟内。跨实验和跨修订只做描述性比较。")}
         </p>
       </div>
       <div className="ab-columns">

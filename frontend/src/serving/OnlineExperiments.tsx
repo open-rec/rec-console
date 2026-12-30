@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { PublicationHistory } from "../shared/PublicationHistory";
 import { useState } from "react";
 import { api, errorMessage } from "../shared/api";
@@ -20,7 +21,7 @@ import {
 } from "./experiments/types";
 import "./experiments/styles.css";
 
-const tabs = ["实验管理", "路由与流量", "Runtime 方案", "效果报表"];
+const tabs = [t("实验管理"), t("路由与流量"), t("Runtime 方案"), t("效果报表")];
 const buttons: Record<string, string[]> = {
   draft: ["start", "rename", "revise", "stop"],
   running: ["pause", "rename", "stop"],
@@ -53,13 +54,13 @@ function Frozen({ id, revision }: { id: string; revision: string }) {
   return (
     <details className="ab-snapshot">
       <summary>
-        r{revision} · 方案与版本差异（{diff.length}）
+        r{revision} {t("· 方案与版本差异（")}{diff.length}）
       </summary>
       <p>
-        {d.hypothesis} · {d.scene} / guess · 入组 {d.trafficBps / 100}% · B {d.bWeightBps / 100}%
+        {d.hypothesis} · {d.scene} {t("/ guess · 入组")} {d.trafficBps / 100}% · B {d.bWeightBps / 100}%
       </p>
       <p>
-        最少 {d.hours} 小时 · 每组 {d.minUsers} 人 · 最小提升 {d.minLiftBps / 100} 个百分点 · P99 ≤ {d.maxP99}{" "}
+        {t("最少")} {d.hours} {t("小时 · 每组")} {d.minUsers} {t("人 · 最小提升")} {d.minLiftBps / 100} {t("个百分点 · P99 ≤")} {d.maxP99}{" "}
         ms
       </p>
       {(["a", "b"] as const).map((k) => (
@@ -69,7 +70,7 @@ function Frozen({ id, revision }: { id: string; revision: string }) {
           <code>{data.plan[k].checksum}</code>
         </p>
       ))}
-      <pre>{diff.join("\n") || "两组生效图相同"}</pre>
+      <pre>{diff.join("\n") || t("两组生效图相同")}</pre>
     </details>
   );
 }
@@ -120,7 +121,7 @@ export default function OnlineExperiments() {
       const res = await api<{ ab_id?: string }>(path, { method, body });
       choose(res.ab_id || id);
       resetKey(key());
-      notify("变更已确认");
+      notify(t("变更已确认"));
       reload((n) => n + 1);
     } catch (e) {
       fail(errorMessage(e));
@@ -133,14 +134,14 @@ export default function OnlineExperiments() {
     const who = actor.trim() || row.definition.owner;
     const details =
       action === "promote"
-        ? "我已核对两条数据流的输入水位及迟到数据。仅将当前作用域的流量转至 B，保留原兜底。"
+        ? t("我已核对两条数据流的输入水位及迟到数据。仅将当前作用域的流量转至 B，保留原兜底。")
         : action === "restore"
-          ? "将恢复所有已确认的生效计划，重新预热并校验图版本。"
+          ? t("将恢复所有已确认的生效计划，重新预热并校验图版本。")
           : action === "stop"
-            ? "结束后本修订不能重新启动，已返回列表可继续归因。"
+            ? t("结束后本修订不能重新启动，已返回列表可继续归因。")
             : action === "revise"
-              ? "保留原修订及报表，新修订从草稿开始。"
-              : "操作人 " + who + " · " + (reason || names[action]);
+              ? t("保留原修订及报表，新修订从草稿开始。")
+              : t("操作人 ") + who + " · " + (reason || names[action]);
     if (
       !(await confirm({
         action: names[action],
@@ -167,9 +168,9 @@ export default function OnlineExperiments() {
   async function route(r: Routing) {
     if (
       await confirm({
-        action: "保存路由",
+        action: t("保存路由"),
         target: r.defaultExperiment,
-        description: "更新物品推荐的人工参数和兜底方案。",
+        description: t("更新物品推荐的人工参数和兜底方案。"),
       })
     )
       await write("/api/serving-graph/routing", r, "PUT");
@@ -180,8 +181,8 @@ export default function OnlineExperiments() {
     <main className="online">
       <PageHeader
         eyebrow="ONLINE EXPERIMENTS"
-        title="在线AB实验"
-        subtitle="猜你喜欢 · 按用户稳定分流，按首次推荐列表评估点击效果"
+        title={t("在线AB实验")}
+        subtitle={t("猜你喜欢 · 按用户稳定分流，按首次推荐列表评估点击效果")}
       >
         <RefreshButton disabled={disabled} onClick={() => reload((n) => n + 1)} />
       </PageHeader>
@@ -195,20 +196,20 @@ export default function OnlineExperiments() {
       <Notice error={failure || error} message={message} />
       {sync && (
         <div className={sync.matched === sync.total ? "ab-replicas" : "ab-warning"} role="status">
-          实验计划已同步至 {sync.matched}/{sync.total} 个推荐实例
-          {sync.unavailable > 0 && `，其中 ${sync.unavailable} 个实例无法连接`}
-          {sync.matched < sync.total && "。请刷新确认全部实例同步后再开始采样。"}
+          {t("实验计划已同步至")} {sync.matched}/{sync.total} {t("个推荐实例")}
+          {sync.unavailable > 0 && t("，其中 {0} 个实例无法连接", sync.unavailable)}
+          {sync.matched < sync.total && t("。请刷新确认全部实例同步后再开始采样。")}
         </div>
       )}
       {data && !data.synced && (
         <div className="ab-warning">
-          服务端与已保存的计划不一致。检查实例及 Runtime 后，可在实验管理中恢复。
+          {t("服务端与已保存的计划不一致。检查实例及 Runtime 后，可在实验管理中恢复。")}
         </div>
       )}
       {row && tab !== 2 && !edit && (
         <div className="ab-picker">
           <label>
-            当前实验
+            {t("当前实验")}
             <select value={id} onChange={(e) => choose(e.target.value)}>
               {rows.map((r) => (
                 <option key={r.plan.ab_id} value={r.plan.ab_id}>
@@ -219,7 +220,7 @@ export default function OnlineExperiments() {
           </label>
           {tab === 3 && (
             <label>
-              修订
+              {t("修订")}
               <select value={version} onChange={(e) => rev(e.target.value)}>
                 {row.revisions.map((v) => (
                   <option value={v} key={v}>
@@ -250,7 +251,7 @@ export default function OnlineExperiments() {
           <>
             <section className="panel ab-box">
               <div className="actions">
-                <h2>实验列表 · {live.length} 个生效</h2>
+                <h2>{t("实验列表 ·")} {live.length} {t("个生效")}</h2>
                 <button
                   disabled={disabled}
                   className="primary"
@@ -259,17 +260,17 @@ export default function OnlineExperiments() {
                     resetKey(key());
                   }}
                 >
-                  创建实验
+                  {t("创建实验")}
                 </button>
               </div>
               {!row ? (
-                <p>暂无实验。可先使用同一 Runtime 做 A/A 校验，或进入 Runtime 方案发布第二份图。</p>
+                <p>{t("暂无实验。可先使用同一 Runtime 做 A/A 校验，或进入 Runtime 方案发布第二份图。")}</p>
               ) : (
                 <div className="ab-scroll">
                   <table>
                     <thead>
                       <tr>
-                        {["实验", "状态", "场景", "入组率", "A / B", "版本"].map((t) => (
+                        {[t("实验"), t("状态"), t("场景"), t("入组率"), "A / B", t("版本")].map((t) => (
                           <th key={t}>{t}</th>
                         ))}
                       </tr>
@@ -287,7 +288,7 @@ export default function OnlineExperiments() {
                           <td>
                             {names[state]}
                             {["running", "promoted"].includes(state) && !data.active.includes(p.ab_id)
-                              ? " · 未生效"
+                              ? t(" · 未生效")
                               : ""}
                           </td>
                           <td>{p.scene}</td>
@@ -310,12 +311,12 @@ export default function OnlineExperiments() {
                 </h2>
                 <p>{row.definition.hypothesis}</p>
                 <p>
-                  A · {row.plan.a.runtime}　 B · {row.plan.b.runtime}　 开始于 {stamp(row.started)}
+                  A · {row.plan.a.runtime}　 B · {row.plan.b.runtime}　 {t("开始于")} {stamp(row.started)}
                 </p>
                 <Frozen id={id} revision={String(row.plan.revision)} />
                 <div className="ab-fields">
                   <label>
-                    操作人
+                    {t("操作人")}
                     <input
                       value={actor}
                       placeholder={row.definition.owner}
@@ -323,20 +324,20 @@ export default function OnlineExperiments() {
                     />
                   </label>
                   <label>
-                    操作说明
+                    {t("操作说明")}
                     <input
                       value={reason}
-                      placeholder="默认记录操作名称"
+                      placeholder={t("默认记录操作名称")}
                       onChange={(e) => explain(e.target.value)}
                     />
                   </label>
                   <label>
-                    预热用户
+                    {t("预热用户")}
                     <input value={sample} onChange={(e) => user(e.target.value)} />
                   </label>
                   {buttons[row.state].includes("rename") && (
                     <label>
-                      新名称
+                      {t("新名称")}
                       <input value={newName} onChange={(e) => rename(e.target.value)} />
                     </label>
                   )}
@@ -353,12 +354,12 @@ export default function OnlineExperiments() {
                   ))}
                   {!data.synced && ["running", "promoted"].includes(row.state) && (
                     <button disabled={disabled} onClick={() => change("restore")}>
-                      恢复生效计划
+                      {t("恢复生效计划")}
                     </button>
                   )}
                 </div>
                 <details>
-                  <summary>变更记录 · {row.audit.length}</summary>
+                  <summary>{t("变更记录 ·")} {row.audit.length}</summary>
                   {[...row.audit].reverse().map((a, i) => (
                     <p key={i}>
                       {stamp(a.at)} · r{a.revision} · {a.actor} · {names[a.action]} · {a.reason}
@@ -379,12 +380,12 @@ export default function OnlineExperiments() {
           save={route}
         />
       )}
-      {tab === 1 && <PublicationHistory key={refresh} kind="routing" resource="item" label="路由变更记录" />}
+      {tab === 1 && <PublicationHistory key={refresh} kind="routing" resource="item" label={t("路由变更记录")} />}
       {tab === 2 && (
         <>
           {live.length > 0 && (
             <div className="panel ab-box">
-              <b>运行中引用的方案</b>
+              <b>{t("运行中引用的方案")}</b>
               {live.map(({ plan: p }) => (
                 <p key={p.ab_id}>
                   {p.name} · r{p.revision}　A {p.a.runtime} @ {p.a.version}　B {p.b.runtime} @ {p.b.version}
@@ -408,7 +409,7 @@ export default function OnlineExperiments() {
             />
           </>
         ) : (
-          <p>创建实验后可查看报表。</p>
+          <p>{t("创建实验后可查看报表。")}</p>
         ))}
     </main>
   );

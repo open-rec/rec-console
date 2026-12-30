@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 export type Target = "item" | "user";
 export type Kind = "lr" | "fm" | "lightgbm";
 export const featureRoles = ["user", "candidate", "session", "context", "interaction"] as const;
@@ -6,11 +7,11 @@ export type Selection = { user: string[]; candidate: string[] } & Partial<
   Record<"session" | "context" | "interaction", string[]>
 >;
 export const roleLabels: Record<Role, string> = {
-  user: "源用户特征",
-  candidate: "候选特征",
-  session: "会话特征",
-  context: "请求上下文",
-  interaction: "用户候选交互",
+  user: t("源用户特征"),
+  candidate: t("候选特征"),
+  session: t("会话特征"),
+  context: t("请求上下文"),
+  interaction: t("用户候选交互"),
 };
 export type Feature = {
   id: string;

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 type Confirmation = { action: string; target: string; description: string; danger?: boolean };
@@ -54,15 +55,15 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             finish(false);
           }}
         >
-          <h2 id="confirm-title">确认{options.action}？</h2>
+          <h2 id="confirm-title">{t("确认")}{options.action}？</h2>
           <code id="confirm-target">{options.target}</code>
           <p id="confirm-description">{options.description}</p>
           <div className="actions">
             <button type="button" autoFocus onClick={() => finish(false)}>
-              取消
+              {t("取消")}
             </button>
             <button type="button" className={options.danger ? "danger" : "primary"} onClick={() => finish(true)}>
-              确认{options.action}
+              {t("确认")}{options.action}
             </button>
           </div>
         </dialog>

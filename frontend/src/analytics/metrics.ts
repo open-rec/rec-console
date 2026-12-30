@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 type BusinessSummary = {
   exposes: number;
   clicks: number;
@@ -38,9 +39,9 @@ export function isoDate(offset: number, now = new Date()) {
 }
 
 export function dateError(start: string, end: string) {
-  if (!start || !end) return "请填写开始和结束日期";
-  if (start > end) return "开始日期不能晚于结束日期";
-  if (Date.parse(end) - Date.parse(start) > 366 * 86400000) return "起止日期间隔不能超过 366 天";
+  if (!start || !end) return t("请填写开始和结束日期");
+  if (start > end) return t("开始日期不能晚于结束日期");
+  if (Date.parse(end) - Date.parse(start) > 366 * 86400000) return t("起止日期间隔不能超过 366 天");
   return "";
 }
 

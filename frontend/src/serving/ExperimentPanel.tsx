@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useState } from "react";
 import type { GraphController } from "./useServingGraph";
 type Props = Pick<
@@ -25,8 +26,8 @@ export function ExperimentPanel({
     <>
       <section className="panel ab-config">
         <div className="panel-title">
-          <span>运行图管理</span>
-          <small>{Object.keys(experiments).length} 个方案 · 请求参数 params.ab</small>
+          <span>{t("运行图管理")}</span>
+          <small>{t("{0} 个方案 · 请求参数 params.ab", Object.keys(experiments).length)}</small>
         </div>
         <form
           className="experiment-create"
@@ -37,16 +38,16 @@ export function ExperimentPanel({
         >
           <label>
             <input
-              aria-label="新方案名"
+              aria-label={t("新方案名")}
               disabled={busy}
-              placeholder="方案名，例如 test1 或 rank_v2"
+              placeholder={t("方案名，例如 test1 或 rank_v2")}
               value={newExperiment}
               onChange={(event) => setNewExperiment(event.target.value)}
             />
-            <small>字母开头，仅允许英文字母、数字和下划线，最长 64 位</small>
+            <small>{t("字母开头，仅允许英文字母、数字和下划线，最长 64 位")}</small>
           </label>
           <button className="primary" disabled={busy || !experimentNameValid} type="submit">
-            新增方案
+            {t("新增方案")}
           </button>
         </form>
         <div className="experiment-list">
@@ -56,20 +57,20 @@ export function ExperimentPanel({
                 <strong>{item.experiment}</strong>
                 <small>{item.version || "draft"}</small>
                 <i className={item.enabled ? "enabled" : "disabled"}>
-                  {item.enabled ? "已启用" : item.version === "draft" ? "待发布" : "已关闭"}
+                  {item.enabled ? t("已启用") : item.version === "draft" ? t("待发布") : t("已关闭")}
                 </i>
               </button>
               {item.experiment !== "default" && (
                 <div>
                   <button
                     disabled={busy || item.version === "draft"}
-                    title={item.version === "draft" ? "请先选择该方案并发布 Serving Graph" : ""}
+                    title={item.version === "draft" ? t("请先选择该方案并发布 Serving Graph") : ""}
                     onClick={() => void setExperimentEnabled(item.experiment, !item.enabled)}
                   >
-                    {item.enabled ? "关闭" : item.version === "draft" ? "请先发布" : "启用"}
+                    {item.enabled ? t("关闭") : item.version === "draft" ? t("请先发布") : t("启用")}
                   </button>
                   <button className="danger" disabled={busy} onClick={() => void deleteExperiment(item.experiment)}>
-                    删除
+                    {t("删除")}
                   </button>
                 </div>
               )}
@@ -78,7 +79,7 @@ export function ExperimentPanel({
         </div>
         <div className="experiment-routing-note">
           <label>
-            当前编辑方案
+            {t("当前编辑方案")}
             <select disabled={busy} value={experiment} onChange={(event) => switchExperiment(event.target.value)}>
               {Object.keys(experiments).map((name) => (
                 <option key={name} value={name}>
@@ -88,14 +89,14 @@ export function ExperimentPanel({
             </select>
           </label>
           <span>
-            手动指定 <code>params.ab={experiment}</code> 前请先通过路由接口完成预热。在线实验会在启动时验证方案。
+            {t("手动指定")} <code>params.ab={experiment}</code> {t("前请先通过路由接口完成预热。在线实验会在启动时验证方案。")}
           </span>
         </div>
       </section>
       {experiments[experiment]?.version === "draft" && (
         <div className="notice page-notice">
-          方案 {experiment} 当前是草稿。请完成下方 Serving Graph 配置并点击“发布方案 {experiment}
-          ”，发布成功后才能启用。
+          {t("方案")} {experiment} {t("当前是草稿。请完成下方 Serving Graph 配置并点击“发布方案")} {experiment}
+          {t("”，发布成功后才能启用。")}
         </div>
       )}
     </>

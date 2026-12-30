@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { ReactNode } from "react";
 
 type HeaderProps = { eyebrow: string; title: string; subtitle: string; children?: ReactNode };
@@ -40,7 +41,7 @@ export function LoadingState({ error, children }: { error?: string; children: Re
 
 type RefreshProps = { onClick: () => void; disabled?: boolean; children?: ReactNode };
 
-export function RefreshButton({ onClick, disabled, children = "刷新状态" }: RefreshProps) {
+export function RefreshButton({ onClick, disabled, children = t("刷新状态") }: RefreshProps) {
   return (
     <button type="button" className="refresh" disabled={disabled} onClick={onClick}>
       ↻ {children}

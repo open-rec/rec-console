@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../shared/api";
 import { useConfirm } from "../shared/ConfirmDialog";
@@ -60,7 +61,7 @@ export function useServingGraph(target: Target) {
       } catch (reason) {
         if (!controller.signal.aborted) {
           setSnapshot(null);
-          setError(errorMessage(reason, "无法读取在线 Serving Graph"));
+          setError(errorMessage(reason, t("无法读取在线 Serving Graph")));
         }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
@@ -84,7 +85,7 @@ export function useServingGraph(target: Target) {
   }
 
   function draft() {
-    if (!graph) throw new Error("运行图未加载");
+    if (!graph) throw new Error(t("运行图未加载"));
     return bindChannelChange(graph, assembleGraph(graph, selected, content), selected);
   }
 
@@ -108,7 +109,7 @@ export function useServingGraph(target: Target) {
       (current, catalog) =>
         addChannel(current, catalog, copy ? current.nodes.find((n) => n.name === source.name)! : source, input, copy),
       input.name,
-      "已添加召回节点并同步合并及权重配置，发布前请检查召回表和策略。",
+      t("已添加召回节点并同步合并及权重配置，发布前请检查召回表和策略。"),
     );
   }
 
@@ -116,9 +117,9 @@ export function useServingGraph(target: Target) {
     if (
       !node ||
       !(await confirm({
-        action: "移除节点",
+        action: t("移除节点"),
         target: node.name,
-        description: "同时清理关联连线、召回通道、融合权重和运营配额。发布前可重新读取运行图撤销。",
+        description: t("同时清理关联连线、召回通道、融合权重和运营配额。发布前可重新读取运行图撤销。"),
         danger: true,
       }))
     )
@@ -131,7 +132,7 @@ export function useServingGraph(target: Target) {
           current.nodes.find((n) => n.name === node.name)!,
         ),
       "combine",
-      "已从草稿移除节点和通道引用",
+      t("已从草稿移除节点和通道引用"),
     );
   }
 
@@ -139,7 +140,7 @@ export function useServingGraph(target: Target) {
     edit(
       (current, catalog) => changeLink(current, catalog, edge, existing),
       selected,
-      existing ? "已移除可选依赖" : "已添加兼容依赖",
+      existing ? t("已移除可选依赖") : t("已添加兼容依赖"),
     );
   }
 
@@ -167,7 +168,7 @@ export function useServingGraph(target: Target) {
       const patched = patchNode(snapshot.graph, selected, { content: next });
       setSnapshot({ ...snapshot, graph: bindChannelChange(snapshot.graph, patched, selected) });
       if (rule) setContent(JSON.stringify(next, null, 2));
-      setMessage(rule ? `operation 策略已切换为 ${rule}` : `${selected} 节点配置已暂存`);
+      setMessage(rule ? t("operation 策略已切换为 {0}", rule) : t("{0} 节点配置已暂存", selected));
       setError("");
     } catch (reason) {
       setError(errorMessage(reason));
@@ -200,7 +201,7 @@ export function useServingGraph(target: Target) {
     try {
       const assembled = draft();
       const report = await serving.validate(target, assembled);
-      setMessage(`服务端编译通过 · ${report.nodes} 个节点 · ${report.edges} 条连线 · 尚未发布`);
+      setMessage(t("服务端编译通过 · {0} 个节点 · {1} 条连线 · 尚未发布", report.nodes, report.edges));
       return assembled;
     } catch (reason) {
       setError(errorMessage(reason));
@@ -215,11 +216,11 @@ export function useServingGraph(target: Target) {
     const enabled = experiment === "default" || experiments[experiment]?.enabled;
     if (
       !(await confirm({
-        action: "发布方案",
+        action: t("发布方案"),
         target: experiment,
         description: enabled
-          ? "验证通过后，已配置的路由将使用这张完整运行图。"
-          : "将保存完整运行图。启用后可用于在线实验或手动路由。",
+          ? t("验证通过后，已配置的路由将使用这张完整运行图。")
+          : t("将保存完整运行图。启用后可用于在线实验或手动路由。"),
       }))
     ) {
       // Server-side validation temporarily disables the trigger before the dialog opens.
@@ -228,57 +229,57 @@ export function useServingGraph(target: Target) {
     }
     await execute(async () => {
       const result = await serving.publish(target, experiment, assembled, snapshot?.checksum);
-      return `Serving Graph ${result.version} 已发布到方案 ${experiment}${enabled ? "并生效" : "，启用后可配置流量"}`;
+      return t("Serving Graph {0} 已发布到方案 {1}{2}", result.version, experiment, enabled ? t("并生效") : t("，启用后可配置流量"));
     });
   }
 
   async function rollback(version: string) {
     if (
       !(await confirm({
-        action: "回滚方案",
+        action: t("回滚方案"),
         target: `${experiment} / ${version}`,
-        description: "将重新激活此版本，当前未发布的更改会被覆盖。",
+        description: t("将重新激活此版本，当前未发布的更改会被覆盖。"),
         danger: true,
       }))
     )
       return;
     await execute(async () => {
       await serving.rollback(target, experiment, version, snapshot?.checksum);
-      return `方案 ${experiment} 已回滚到 ${version}`;
+      return t("方案 {0} 已回滚到 {1}", experiment, version);
     });
   }
 
   function createExperiment(name: string) {
     return execute(async () => {
       await serving.create(name);
-      return `方案 ${name} 已创建，发布 Serving Graph 后可启用流量`;
+      return t("方案 {0} 已创建，发布 Serving Graph 后可启用流量", name);
     }, name);
   }
 
   async function setExperimentEnabled(name: string, enabled: boolean) {
     if (
       !(await confirm({
-        action: enabled ? "启用方案" : "关闭方案",
+        action: enabled ? t("启用方案") : t("关闭方案"),
         target: name,
         description: enabled
-          ? "启用后可用于在线实验。手动路由需要单独预热。"
-          : "匹配该方案的请求将使用当前的回退方案。",
+          ? t("启用后可用于在线实验。手动路由需要单独预热。")
+          : t("匹配该方案的请求将使用当前的回退方案。"),
         danger: !enabled,
       }))
     )
       return;
     await execute(async () => {
       await serving.enable(name, enabled);
-      return `方案 ${name} 已${enabled ? "启用" : "关闭"}`;
+      return t("方案 {0} 已{1}", name, enabled ? t("启用") : t("关闭"));
     });
   }
 
   async function deleteExperiment(name: string) {
     if (
       !(await confirm({
-        action: "删除方案",
+        action: t("删除方案"),
         target: name,
-        description: "从 rec-server 运行时移除方案，历史发布记录仍会保留。",
+        description: t("从 rec-server 运行时移除方案，历史发布记录仍会保留。"),
         danger: true,
       }))
     )
@@ -286,7 +287,7 @@ export function useServingGraph(target: Target) {
     await execute(
       async () => {
         await serving.remove(name);
-        return `方案 ${name} 已从 Runtime 删除`;
+        return t("方案 {0} 已从 Runtime 删除", name);
       },
       name === experiment ? "default" : experiment,
     );

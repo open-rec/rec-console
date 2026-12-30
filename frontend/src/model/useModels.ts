@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useState } from "react";
 import { errorMessage } from "../shared/api";
 import { useConfirm } from "../shared/ConfirmDialog";
@@ -56,7 +57,7 @@ export function useModels(target: Target, tab: Tab) {
   function train(training: Training, selected: Selection) {
     return execute(async () => {
       const result = await models.train(target, training, selected);
-      return `训练已提交：${result.dag_run_id}。完成后请到在线部署选择版本发布。`;
+      return t("训练已提交：{0}。完成后请到在线部署选择版本发布。", result.dag_run_id);
     });
   }
 
@@ -64,22 +65,22 @@ export function useModels(target: Target, tab: Tab) {
     const chosen = release ?? releases.data?.rollback_target;
     if (!chosen) return;
     if ((chosen.target_type ?? "item") !== target) {
-      setError("版本与当前排序目标不一致，请刷新后重试");
+      setError(t("版本与当前排序目标不一致，请刷新后重试"));
       return;
     }
     const rollback = !release;
     if (
       !(await confirm({
-        action: rollback ? "回滚模型" : "部署模型",
+        action: rollback ? t("回滚模型") : t("部署模型"),
         target: `${chosen.scene}/${chosen.version}`,
-        description: `本次操作将对全局${target === "item" ? "物品" : "用户"}排序生效，替换当前模型。`,
+        description: t("本次操作将对全局{0}排序生效，替换当前模型。", target === "item" ? t("物品") : t("用户")),
         danger: rollback,
       }))
     )
       return;
     await execute(async () => {
       const result = await models.deploy(target, chosen, rollback);
-      return `${rollback ? "回滚" : "部署"}完成：${result.active_version}`;
+      return t("{0}完成：{1}", rollback ? t("回滚") : t("部署"), result.active_version);
     });
   }
 
