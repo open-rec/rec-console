@@ -6,13 +6,23 @@ export type GraphNode = {
   timeout: number;
   content: unknown;
 };
-type GraphEdge = { from: string; to: string };
+export type GraphEdge = { from: string; to: string };
 export type ServingGraph = { nodes: GraphNode[]; edges: GraphEdge[] };
 
 export function graphLayout(graph: ServingGraph) {
   const level = new Map(graph.nodes.map((node) => [node.name, 0]));
   const incoming = new Map(graph.nodes.map((node) => [node.name, 0]));
   graph.edges.forEach((edge) => incoming.set(edge.to, (incoming.get(edge.to) || 0) + 1));
+  const trigger = graph.nodes.find((node) => {
+    const normalized = node.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+    return normalized === "usertrigger" || normalized === "trigger";
+  })?.name;
+  if (trigger) {
+    level.set(trigger, 0);
+    graph.nodes.forEach((node) => {
+      if (node.name !== trigger && (level.get(node.name) || 0) === 0) level.set(node.name, 1);
+    });
+  }
   const queue = graph.nodes.filter((node) => incoming.get(node.name) === 0).map((node) => node.name);
   while (queue.length) {
     const name = queue.shift()!;
@@ -23,16 +33,6 @@ export function graphLayout(graph: ServingGraph) {
         incoming.set(edge.to, (incoming.get(edge.to) || 0) - 1);
         if (incoming.get(edge.to) === 0) queue.push(edge.to);
       });
-  }
-  const trigger = graph.nodes.find((node) => {
-    const normalized = node.name.toLowerCase().replace(/[^a-z0-9]/g, "");
-    return normalized === "usertrigger" || normalized === "trigger";
-  })?.name;
-  if (trigger) {
-    level.set(trigger, 0);
-    graph.nodes.forEach((node) => {
-      if (node.name !== trigger && (level.get(node.name) || 0) === 0) level.set(node.name, 1);
-    });
   }
   const layers = new Map<number, string[]>();
   graph.nodes.forEach((node) =>

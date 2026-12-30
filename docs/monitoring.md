@@ -7,7 +7,7 @@ console proxy. The five-minute summary refreshes every 30 seconds. The target
 counts represent successful Prometheus scrapes. The time selector controls the
 embedded dashboard and external link independently of the summary.
 
-See [how to read the dashboard](https://github.com/open-rec/openrec/blob/master/platform/README.md#reading-the-online-dashboard) for API errors, model status and JVM heap usage.
+See [how to read the dashboard](https://github.com/open-rec/openrec/blob/master/deploy/platform/README.md#reading-the-online-dashboard) for API errors, model status and JVM heap usage.
 
 ## Business metrics
 

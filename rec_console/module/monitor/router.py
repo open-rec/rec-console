@@ -1,6 +1,5 @@
 """HTTP routes for the monitor module."""
 
-import os
 import urllib.request
 
 from fastapi import APIRouter, HTTPException, Request
@@ -8,11 +7,12 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
 from rec_console.config import console_config
-from rec_console.infrastructure import metadata
-from rec_console.infrastructure.airflow_client import AirflowClient
-from rec_console.infrastructure.http import Timeout, fetch
+from rec_console.config.settings import setting
+from rec_console.infrastructure.client.airflow import AirflowClient
+from rec_console.infrastructure.client.http import Timeout, fetch
+from rec_console.infrastructure.database import metadata
 from rec_console.module.recall.service import create_manager
-from rec_console.module.serving.service import ServingGraphStore
+from rec_console.module.runtime.service import ServingGraphStore
 
 router = APIRouter()
 
@@ -24,7 +24,7 @@ def ready():
         try:
             with metadata.connection() as db:
                 db.execute(
-                    "SELECT 1 FROM openrec_documents LIMIT 1").fetchone()
+                    "SELECT 1 FROM console_runtime LIMIT 1").fetchone()
         except Exception as error:
             raise HTTPException(503, detail="Metadata unavailable") from error
     return {"status": "ok"}
@@ -64,7 +64,7 @@ async def grafana_proxy(path: str, request: Request):
     Expose Grafana through the console origin so remote browsers never use
     loopback URLs.
     """
-    base = os.environ.get("GRAFANA_URL", "http://grafana:3000").rstrip("/")
+    base = setting("GRAFANA_URL").rstrip("/")
     query = ("?" + request.url.query) if request.url.query else ""
     body = await request.body()
     upstream = urllib.request.Request(

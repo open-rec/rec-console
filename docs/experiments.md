@@ -9,11 +9,43 @@ PostgreSQL advisory lock in Cluster. See [metadata storage](deployment.md#metada
 `POST /api/experiments/{ab_id}/reports?revision=1` to recompute a report. Standalone is
 diagnostic. Cluster uses the analytics runner and requires explicit approval for scoped promotion.
 
-The Runtime editor reads the currently active graph from `rec-server`, renders its node and
-edge topology, and edits each node's enable flag, timeout, and typed `content` JSON independently.
-Publishing always assembles and submits one complete graph snapshot. The server validates Java node
-classes and DAG structure before atomically switching new requests; the console records the accepted
-snapshot for explicit rollback.
+## Edit a Runtime graph
+
+Open **在线AB实验 → Runtime 方案** and choose **物品推荐** or **用户推荐**.
+Item experiments can reference different Runtime graphs. User recommendation
+has a separate `default` graph and version history. Changing target, switching
+Runtime or reloading the graph discards local edits.
+
+### Add a third I2I channel
+
+1. Under **物品推荐**, create a Runtime to copy the current default graph.
+   Choose **物品相似召回** in **节点组件库** or select `content_i2i` in the graph
+   and click **复制节点**. A copy inherits the source settings and edges.
+2. Give the instance a unique name and channel, for example `swing_i2i` and
+   `swing`. Use `swing-i2i` as the logical table only if a compatible offline job
+   already publishes `openrec-recall-swing-i2i-active`. To try the workflow with
+   the example data, keep `content-i2i` and set a smaller `size` on the copy.
+3. Set fusion and quota weights where the selected strategies use them.
+   **加入草稿** connects the new source to its inputs and to `combine`.
+   The editor updates merge order and existing weight and quota lists.
+   Renaming or removing a channel also updates random insertion references.
+4. Inspect **端口与依赖**. Only compatible ports are offered. A locked link
+   explains which dependency would break. Fixed components can be selected
+   for configuration. Only recall components support multiple instances.
+5. Click **校验运行图** to compile the draft on rec-server. This checks graph
+   structure without querying the recall indexes. Review the table and
+   candidate budget before publishing. Publishing sends the whole snapshot
+   and checks the checksum that the editor loaded.
+6. Enable the Runtime and select it as an experiment arm. Installation probes
+   the graph with a sample request. For explicit manual routing, use
+   `PUT /api/serving-graph/routing` with the intended routes and representative
+   sample. Pause an experiment before changing a graph it pins.
+
+Use **对比当前** to inspect both nodes and edges and **回滚至此** to restore a
+retained graph. A rejected prewarm leaves the prior graph active. If the
+server response is lost, use **重新读取运行图** to reconcile the pending
+publication before attempting another write. The replica summary reports
+rec-server revisions separately from experiment plan generations.
 
 ## Item graph diversity
 

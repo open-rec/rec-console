@@ -27,7 +27,8 @@ publication, automation, training and business analytics.
 | [Retrieval indexes](docs/recall.md) | Preview Hot or New, validate releases and switch aliases safely. |
 | [Airflow automation](docs/airflow.md) | Schedule recall, inspect dependencies, run jobs and check logs. |
 | [Ranking models](docs/models.md) | Select features, train a model, compare releases and reconcile a failed deployment. |
-| [Management API](docs/api.md) | Find routes for diagnostics, workflows, experiments and releases. |
+| [Management API](docs/api.md) | Query catalog versions, publication history and replica synchronization. |
+| [Storage and recovery](docs/deployment.md#metadata-storage) | Migrate JSON or SQL history and reconcile an interrupted publication. |
 | [Application structure](docs/architecture.md) | Find backend modules, upstream clients and shared frontend controls. |
 | [Development and test](docs/development.md) | Run the backend, build the UI, check style and test the ES lifecycle. |
 

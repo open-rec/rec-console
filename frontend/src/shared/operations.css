@@ -110,3 +110,31 @@ main .issue, .version-line .issue { color: var(--danger); }
   .entity-search, .event-fields { grid-template-columns: 1fr; }
   .entity-query .data-table { min-width: 550px; }
 }
+
+.publication-history {
+  margin: 12px 0;
+  border: 1px solid #d7d5cd;
+  border-radius: 10px;
+  background: #faf9f4;
+  font-size: 13px;
+  min-width: 0;
+}
+.publication-history summary { padding: 13px 16px; cursor: pointer; font-weight: 600; }
+.publication-history .table-scroll, .version-diff .table-scroll { max-height: 320px; overflow: auto; }
+.publication-history code, .version-diff code {
+  display: block;
+  max-width: 44ch;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.replica-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.replica-list span { padding: 8px 12px; border-radius: 8px; font-size: 12px; background: #fff4d9; color: #794615; }
+.replica-list .in-sync { background: #e7f0de; color: #33531d; }
+.history-list .version-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.history-list > div:has(.version-actions) { grid-template-columns: minmax(150px, 1fr) auto auto; }
+.history-list .version-diff { display: block; padding: 12px 0; }
+.history-list .version-actions button[aria-pressed="true"] { background: #e7f0de; }
+@media (max-width: 720px) {
+  .history-list > div:has(.version-actions) { grid-template-columns: minmax(0, 1fr); }
+}

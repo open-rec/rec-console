@@ -97,7 +97,7 @@ def test_config_and_execution_share_the_selected_dag(tmp_path, monkeypatch, dag_
 
 @pytest.mark.parametrize("dag_id", ["openrec_daily_recall", "openrec_daily_user_recall"])
 def test_catalog_limits_and_defaults_apply_to_both_targets(tmp_path, dag_id):
-    from rec_console.config.workflows import DEFAULTS, LIMITS
+    from rec_console.module.catalog.workflows import DEFAULTS, LIMITS
 
     store = DagConfigStore(tmp_path / "history", tmp_path / "published", dag_id)
     initial = store.current()["config"]
@@ -110,3 +110,22 @@ def test_catalog_limits_and_defaults_apply_to_both_targets(tmp_path, dag_id):
         for value in (low - 1, high + 1):
             with pytest.raises(ValueError, match=field):
                 store.validate({field: value}, dag_id)
+
+
+def test_recover_after_replacing_dag_file_before_commit(database, monkeypatch):
+    store = DagConfigStore(database, database / "published")
+    first = store.publish(DEFAULT_DAILY_RECALL)
+    def crash(*args):
+        raise OSError("commit interrupted")
+    monkeypatch.setattr(store.repo, "accept", crash)
+    with pytest.raises(OSError):
+        store.publish(dict(DEFAULT_DAILY_RECALL, schedule="45 3 * * *"))
+    assert store.repo.current()["version"] == first["version"]
+    pending = store.repo.pending()
+    assert pending["config"] == json.loads(store.path.read_text())
+    restored = DagConfigStore(database, database / "published")
+    assert restored.current()["version"] == pending["version"]
+    assert not restored.repo.pending()
+    assert restored.rollback()["version"] == first["version"]
+    assert restored.current()["file_synced"]
+    assert len(restored.history()) == 2

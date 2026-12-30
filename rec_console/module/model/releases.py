@@ -1,21 +1,21 @@
 """Versioned rank-model activation and rollback control."""
 
-import hashlib
 import json
-import os
-import re
-import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 from rec_console.config import data_directory
-from rec_console.infrastructure import metadata
-from rec_console.infrastructure.http import Timeout, request_json
-from rec_console.infrastructure.release_lock import release_lock
-
-
-class ActivationRejected(RuntimeError):
-    """The runtime explicitly rejected a load before confirming activation."""
+from rec_console.config.settings import setting
+from rec_console.infrastructure.client.rank_engine import (
+    ActivationRejected,
+    RankEngineClient,
+)
+from rec_console.infrastructure.files import write_json
+from rec_console.infrastructure.lock.release import release_lock
+from rec_console.module.catalog import repository as catalog
+from rec_console.module.model.artifacts import ModelArtifacts
+from rec_console.module.model.repository import ModelHistory
+from rec_console.module.runtime.repository import PendingConflict
 
 
 def _identity(release):
@@ -26,38 +26,38 @@ class ModelReleaseStore:
     def __init__(self, artifact_root=None, data_root=None, rank_url=None):
         self.artifact_root = Path(
             artifact_root
-            or os.environ.get("MODEL_ARTIFACT_ROOT", "/models/releases")
+            or setting("MODEL_ARTIFACT_ROOT")
         )
         self.data_root = data_directory(data_root) / "models"
         self.rank_url = (
             rank_url
-            or os.environ.get("RANK_ENGINE_URL", "http://rank-engine:8123")
+            or setting("RANK_ENGINE_URL")
         ).rstrip("/")
 
+        self.artifacts = ModelArtifacts(self.artifact_root)
+        self.client = RankEngineClient(self.rank_url)
+
+    def _repo(self, target):
+        return ModelHistory(self.data_root, target)
+
+    def _load(self, scene, manifest):
+        return self.client.activate(scene, manifest)
+
+    def _runtime(self, target):
+        return self.client.current(target)
+
+    _write = staticmethod(write_json)
+
     def list(self, scene, target_type="item"):
-        self._validate_scope(scene, target_type)
+        self.artifacts.validate_scope(scene, target_type)
         with release_lock(self.data_root / target_type / "release.lock"):
             pending = self._reconcile(target_type)
             return self._listing(scene, target_type, pending)
 
     def _listing(self, scene, target_type, pending=None):
-        releases = []
-        scene_root = self.artifact_root / target_type / scene
-        paths = (
-            (self.artifact_root / target_type).glob("*/*/manifest.json")
-            if scene == "global"
-            else scene_root.glob("*/manifest.json")
-        )
-        for path in sorted(paths, reverse=True):
-            try:
-                releases.append(json.loads(path.read_text()))
-            except (OSError, json.JSONDecodeError):
-                continue
-        releases.sort(
-            key=lambda item: item.get("created_at", item["version"]),
-            reverse=True,
-        )
-        current = self._read(self.data_root / target_type / "current.json")
+        releases = self.artifacts.list(scene, target_type)
+        catalog.models(target_type, releases)
+        current = self._repo(target_type).current()
         if pending:
             current = None
         previous = None
@@ -66,10 +66,7 @@ class ModelReleaseStore:
                 _identity(item): item for item in releases
                 if item.get("gate", {}).get("passed")
             }
-            history = self.data_root / target_type / "history"
-            files = metadata.documents(history, "*.json")
-            for path in sorted(files, reverse=True):
-                entry = self._read(path)
+            for entry in self._repo(target_type).activations():
                 if not entry or entry.get("status") != "active":
                     continue
                 key = _identity(entry)
@@ -87,87 +84,108 @@ class ModelReleaseStore:
         }
 
     def publish(self, scene, version, target_type="item"):
-        self._validate_scope(scene, target_type)
+        self.artifacts.validate_scope(scene, target_type)
         with release_lock(self.data_root / target_type / "release.lock"):
-            intent = self._read(self.data_root / target_type / "pending.json")
+            intent = self._repo(target_type).pending()
             pending = self._reconcile(target_type)
             if intent and not pending and (scene, version) == _identity(
                     intent):
                 listing = self._listing(scene, target_type)
                 return dict(listing, activated=listing["active"])
-            if pending and _identity(pending) != (scene, version):
-                raise RuntimeError("another activation needs reconciliation")
-            return self._publish(scene, version, target_type, pending)
+            if pending:
+                raise PendingConflict("activation needs reconciliation")
+            return self._publish(scene, version, target_type)
 
-    def _publish(self, scene, version, target_type, pending=None,
+    def _publish(self, scene, version, target_type,
                  operation="publish"):
-        manifest = self._manifest(scene, version, target_type)
+        manifest = self.artifacts.manifest(scene, version, target_type)
         if not manifest.get("gate", {}).get("passed"):
             raise ValueError("model did not pass its evaluation gate")
-        path = self.data_root / target_type / "pending.json"
-        intent = pending or dict(
+        repo = self._repo(target_type)
+        intent = dict(
             manifest, status="pending", target_type=target_type,
             operation=operation,
             activated_at=datetime.now(timezone.utc).isoformat(),
         )
-        if not pending:
-            self._write(path, intent)
+        catalog.models(target_type, [
+            {k: v for k, v in manifest.items() if k != "digests"}])
+        intent = repo.begin(operation, intent)
         try:
-            self._load(scene, manifest)
+            acknowledgement = self._load(scene, manifest)
         except ActivationRejected:
-            if not pending:
-                metadata.remove(path)
+            repo.reject(intent)
             raise
+        if acknowledgement and "runtime_revision" in acknowledgement:
+            intent["runtime_revision"] = acknowledgement["runtime_revision"]
+            repo.update(intent)
         if self._reconcile(target_type):
-            raise RuntimeError("activation pending runtime confirmation")
+            raise PendingConflict("activation pending runtime confirmation")
         listing = self._listing(scene, target_type)
         return dict(listing, activated=listing["active"])
 
-    def _runtime(self, target_type):
-        url = self.rank_url + "/model/current/" + target_type
-        result = request_json(url, service="rank-engine",
-                              timeout=Timeout.MODEL_CURRENT)
-        if result.get("status") != "success":
-            raise RuntimeError("runtime lookup failed")
-        return result.get("data")
+    @staticmethod
+    def _confirmed(intent, runtime):
+        expected = "/models/releases/%s/%s/%s/%s" % (
+            intent["target_type"], intent["scene"],
+            intent["version"], intent["model"],
+        )
+        if (not runtime or runtime.get("path") != expected
+                or runtime.get("target_type") != intent["target_type"]):
+            return False
+        revision = runtime.get("runtime_revision")
+        if revision != intent.get("runtime_revision", revision):
+            return False
+        # File-only rankers can lack digests. Shared runtimes must
+        # confirm both artifacts and a published revision.
+        actual = runtime.get("digests")
+        if revision is not None and (
+            type(revision) is not int or revision < 1 or not actual
+        ):
+            return False
+        return actual is None or actual == intent.get("digests", actual)
 
     def _reconcile(self, target_type):
         """Retry an interrupted commit under the target lock."""
         root = self.data_root / target_type
-        path = root / "pending.json"
-        intent = self._read(path)
+        repo = self._repo(target_type)
+        intent = repo.pending()
         if not intent:
             return None
         try:
             runtime = self._runtime(target_type)
-            expected = "/models/releases/%s/%s/%s/%s" % (
-                target_type, intent["scene"],
-                intent["version"], intent["model"],
-            )
-            if (
-                not runtime
-                or runtime.get("target_type") != target_type
-                or runtime.get("path") != expected
-            ):
+            if not self._confirmed(intent, runtime):
                 return intent
+            revision = runtime.get("runtime_revision")
+            current = repo.current()
+            if (current and revision is not None
+                    and _identity(current) == _identity(intent)
+                    and current.get("runtime_revision") == revision
+                    and current.get("digests") == intent.get("digests")):
+                repo.accept(current, intent)
+                return None
             release = dict(intent, status="active", runtime=runtime)
-            filename = release["activated_at"].replace(":", "-") + ".json"
-            self._write(root / "history" / filename, release)
-            self._write(root / "current.json", release)
-            metadata.remove(path)
+            if revision is not None:
+                release["runtime_revision"] = revision
+            if repo.sql:
+                repo.accept(release, intent)
+            else:
+                filename = release["activated_at"].replace(":", "-") + ".json"
+                self._write(root / "history" / filename, release)
+                self._write(root / "current.json", release)
+                (root / "pending.json").unlink(missing_ok=True)
         except (OSError, RuntimeError, json.JSONDecodeError):
             return intent
         return None
 
     def rollback(self, scene, version=None, target_type="item"):
-        self._validate_scope(scene, target_type)
+        self.artifacts.validate_scope(scene, target_type)
         with release_lock(self.data_root / target_type / "release.lock"):
             return self._rollback(scene, version, target_type)
 
     def _rollback(self, scene, version=None, target_type="item"):
-        intent = self._read(self.data_root / target_type / "pending.json")
+        intent = self._repo(target_type).pending()
         if self._reconcile(target_type):
-            raise RuntimeError("activation needs reconciliation")
+            raise PendingConflict("activation needs reconciliation")
         listing = self._listing(scene, target_type)
         if (intent and intent.get("operation") == "rollback"
                 and (not version or version == intent["version"])
@@ -194,164 +212,3 @@ class ModelReleaseStore:
             selected["scene"], selected["version"], target_type,
             operation="rollback",
         )
-
-    def _manifest(self, scene, version, target_type="item"):
-        self._validate_scope(scene, target_type)
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", version):
-            raise ValueError("invalid version")
-        manifest = self._read(
-            self.artifact_root
-            / target_type
-            / scene
-            / version
-            / "manifest.json"
-        )
-        if (
-            not manifest
-            or manifest.get("scene") != scene
-            or manifest.get("version") != version
-        ):
-            raise ValueError("model version is not retained: %s" % version)
-        for name in (manifest.get("model"), manifest.get("feature")):
-            if (
-                not name
-                or Path(name).name != name
-                or not (
-                    self.artifact_root / target_type / scene / version / name
-                ).is_file()
-            ):
-                raise ValueError("model artifact is incomplete: %s" % version)
-        feature_path = (
-            self.artifact_root
-            / target_type
-            / scene
-            / version
-            / manifest["feature"]
-        )
-        model_path = (
-            self.artifact_root
-            / target_type
-            / scene
-            / version
-            / manifest["model"]
-        )
-        if (
-            manifest.get("model_sha256")
-            and hashlib.sha256(model_path.read_bytes()).hexdigest()
-            != manifest["model_sha256"]
-        ):
-            raise ValueError("model checkpoint checksum does not match")
-        expected_hash = manifest.get("feature_sha256")
-        if (
-            expected_hash
-            and hashlib.sha256(feature_path.read_bytes()).hexdigest()
-            != expected_hash
-        ):
-            raise ValueError(
-                "model feature artifact checksum does not match: %s" % version
-            )
-        try:
-            feature_space = json.loads(feature_path.read_text())
-        except json.JSONDecodeError as error:
-            raise ValueError(
-                "model feature artifact is invalid: %s" % version
-            ) from error
-        expected_dim = manifest.get("input_dim")
-        if expected_dim is not None and int(
-            feature_space.get("input_dim", -1)
-        ) != int(expected_dim):
-            raise ValueError(
-                "model feature dimension does not match manifest: %s" % version
-            )
-        if feature_space.get("model_type") and feature_space[
-            "model_type"
-        ] != manifest.get("model_type"):
-            raise ValueError(
-                "model feature type does not match manifest: %s" % version
-            )
-        if manifest.get("target_type", "item") != target_type:
-            raise ValueError("model target does not match requested target")
-        if feature_space.get("target_type", "item") != target_type:
-            raise ValueError(
-                "model feature target does not match requested target"
-            )
-        for field in ("catalog_version", "catalog_sha256"):
-            if manifest.get(field) is not None and feature_space.get(
-                field
-            ) != manifest.get(field):
-                raise ValueError(
-                    "model %s does not match feature sidecar: %s"
-                    % (field, version)
-                )
-        for field in ("feature_selection", "feature_definitions"):
-            if manifest.get(field) is not None and manifest[
-                field
-            ] != feature_space.get(field):
-                raise ValueError(
-                    "model %s does not match feature sidecar" % field
-                )
-        return manifest
-
-    @staticmethod
-    def _validate_scope(scene, target_type):
-        if target_type not in ("item", "user") or not re.fullmatch(
-            r"[A-Za-z0-9_-]+", scene
-        ):
-            raise ValueError("invalid model scope")
-
-    def _load(self, scene, manifest):
-        version = manifest["version"]
-        target = manifest.get("target_type", "item")
-        root = f"/models/releases/{target}/{scene}/{version}"
-        payload = {
-            "type": manifest.get("model_type", "lr"),
-            "model": f"{root}/{manifest['model']}",
-            "feature": f"{root}/{manifest['feature']}",
-        }
-        if payload["type"] == "fm":
-            payload["factor_dim"] = manifest.get(
-                "metrics", {}).get("factor_dim")
-        result = request_json(
-            self.rank_url + "/model/load", method="POST",
-            service="rank-engine model activation",
-            payload=payload, timeout=Timeout.MODEL_LOAD,
-        )
-        if result.get("status") not in ("success", "fail"):
-            # An unreadable acknowledgement is not proof the load failed.
-            raise RuntimeError("rank-engine activation needs reconciliation")
-        if result["status"] == "fail":
-            raise ActivationRejected(
-                "rank-engine rejected model: %s" % result.get("message")
-            )
-        return result.get("data")
-
-    @staticmethod
-    def _read(path):
-        try:
-            return metadata.read(path)
-        except FileNotFoundError:
-            return None
-
-    @staticmethod
-    def _write(path, value):
-        if metadata.url():
-            return metadata.write(path, value)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                mode="w", dir=path.parent, delete=False
-            ) as stream:
-                temporary = Path(stream.name)
-                json.dump(value, stream, indent=2, sort_keys=True)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, path)
-            directory = os.open(path.parent, os.O_DIRECTORY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
-        finally:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)

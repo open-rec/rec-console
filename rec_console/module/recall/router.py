@@ -4,6 +4,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 
+from rec_console.infrastructure.client.rec_server import RecServerClient
 from rec_console.module.recall.schemas import (
     ActivateRequest,
     PrepareRequest,
@@ -11,7 +12,6 @@ from rec_console.module.recall.schemas import (
     SwitchRequest,
 )
 from rec_console.module.recall.service import create_manager
-from rec_console.module.serving.service import RecServerClient
 
 router = APIRouter()
 

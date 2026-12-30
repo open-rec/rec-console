@@ -1,0 +1,202 @@
+.runtime-editor .dag-switch {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: #eeeee8;
+}
+.dag-switch button,
+.runtime-editor .dag-action {
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.45;
+  cursor: pointer;
+  border: 1px solid transparent;
+  padding: 6px 11px;
+  border-radius: 7px;
+  background: transparent;
+  color: #62685e;
+  white-space: nowrap;
+}
+.dag-switch button[aria-pressed="true"],
+.runtime-editor .dag-action {
+  background: white;
+  border-color: #d9dcd4;
+  color: #254639;
+}
+.dag-switch button[aria-pressed="true"] {
+  box-shadow: 0 1px 3px #2932290e;
+  font-weight: 650;
+}
+.runtime-editor .dag-action.danger,
+.dag-error {
+  color: #9f452e;
+}
+.dag-column {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.dag-library {
+  margin-bottom: 18px;
+}
+.dag-library .panel-title,
+.dag-ports .panel-title,
+.runtime-editor .graph-release .panel-title {
+  flex-wrap: wrap;
+  gap: 9px;
+  height: auto;
+  min-height: 52px;
+  padding-block: 9px;
+}
+.dag-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+  padding: 14px 16px;
+}
+.dag-tile {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 11px 12px;
+  gap: 5px;
+  border: 1px solid #dcdfd7;
+  background: #fafbf8;
+  color: #253c33;
+  border-radius: 9px;
+  cursor: pointer;
+  min-width: 0;
+}
+.dag-tile span {
+  width: 100%;
+  font-size: 13px;
+  font-weight: 650;
+}
+.dag-tile i {
+  float: right;
+  color: #267258;
+  font-style: normal;
+}
+.runtime-editor .dag-action:hover,
+.dag-tile:hover {
+  background: #f0f7f1;
+  border-color: #779b83;
+}
+.dag-tile code,
+.dag-row code,
+.dag-port code,
+.dag-ports .panel-title code {
+  font:
+    11px "DM Mono",
+    monospace;
+  overflow-wrap: anywhere;
+}
+.dag-tile code {
+  font-size: 10px;
+  color: #48715c;
+}
+.dag-selection,
+.dag-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.dag-selection {
+  background: #f6f7f3;
+  padding: 9px 16px;
+  min-height: 50px;
+  font-size: 12px;
+  border-top: 1px solid #e7e9e3;
+}
+.dag-selection span,
+.dag-row > :first-child {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.dag-selection b {
+  font-family: "DM Mono", monospace;
+  font-weight: 500;
+}
+.dag-create {
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+  font-size: 13px;
+}
+.dag-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(134px, 1fr));
+  gap: 10px;
+}
+.dag-fields input {
+  min-width: 0;
+  width: 100%;
+}
+.dag-hint,
+.dag-library small,
+.dag-ports small {
+  font-size: 11px;
+  color: #60695f;
+  line-height: 1.6;
+}
+.dag-io {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+  padding: 15px 18px;
+  font-size: 12px;
+}
+.dag-io b,
+.dag-port {
+  display: block;
+  margin-bottom: 5px;
+}
+.dag-port small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.dag-links {
+  padding: 12px 18px;
+  border-top: 1px solid #e7e9e3;
+}
+.dag-links .dag-row {
+  min-height: 35px;
+  margin-top: 6px;
+}
+.dag-column .graph-panel,
+.dag-ports,
+.dag-io > div,
+.dag-fields > * {
+  min-width: 0;
+}
+.runtime-editor .graph-release .panel-title > span {
+  margin-right: auto;
+}
+@media (max-width: 650px) {
+  .dag-io,
+  .runtime-editor .serving-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.graph-edge.related {
+  stroke: #126546;
+  stroke-width: 2.4;
+  opacity: 1;
+}
+.graph-panel .graph-node[aria-pressed="true"] {
+  outline: 2px solid #438066;
+  outline-offset: 2px;
+}
+@media (min-width: 1360px) {
+  .dag-tiles.recall:has(:nth-child(7)) {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+@media (max-width: 850px) {
+  .dag-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

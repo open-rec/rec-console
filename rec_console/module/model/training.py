@@ -1,48 +1,41 @@
 """Training orchestration over registered rank capabilities and Airflow."""
 
-import os
+from pathlib import PurePosixPath
 
-from rec_console.infrastructure.airflow_client import AirflowClient
-from rec_console.infrastructure.http import (
-    Timeout,
-    UpstreamError,
-    request_json,
-)
+from rec_console.config.settings import data_directory, setting
+from rec_console.infrastructure.client.airflow import AirflowClient
+from rec_console.infrastructure.client.rank_engine import RankEngineClient
+from rec_console.infrastructure.client.rec_algorithm import CapabilityClient
+from rec_console.module.catalog import repository as catalog
+from rec_console.module.model.repository import ModelHistory
 
 
 class ModelTraining:
-    def _request(self, base, path, payload=None):
-        health = path == "/health"
-        try:
-            result = request_json(
-                base.rstrip("/") + path,
-                method="POST" if payload is not None else "GET",
-                service="rank-engine" if health else "rec-algorithm",
-                payload=payload, timeout=Timeout.MODEL_METADATA,
-            )
-        except UpstreamError as error:
-            if (health and error.status == 503
-                    and error.payload.get("data") is not None):
-                return error.payload["data"]
-            if error.status == 422:
-                raise ValueError(str(error)) from error
-            raise
-        if result.get("code") != 0 or "data" not in result:
-            raise UpstreamError(result.get("message") or "rank request failed")
-        return result["data"]
+    def __init__(self):
+        self.client = CapabilityClient()
 
     def algorithm_request(self, path, payload=None):
-        base = os.environ.get(
-            "REC_ALGORITHM_URL", "http://rec-algorithm-runner:8090"
-        )
-        return self._request(base, path, payload)
+        return self.client.algorithm_request(path, payload)
 
     def catalog(self):
-        return self.algorithm_request("/features")
+        result = self.algorithm_request("/features")
+        catalog.features(result)
+        return result
 
     def runtime(self):
-        base = os.environ.get("RANK_ENGINE_URL", "http://rank-engine:8123")
-        return self._request(base, "/health")
+        base = setting("RANK_ENGINE_URL")
+        status = RankEngineClient(base.rstrip("/")).health()
+        for target, name in (("item", "model"), ("user", "user_model")):
+            info = status.get(name) or {}
+            path = PurePosixPath(info.get("path") or "")
+            prefix = PurePosixPath("/models/releases") / target
+            version = None
+            if (path.is_relative_to(prefix)
+                    and len(path.relative_to(prefix).parts) == 3):
+                version = str(path.relative_to(prefix).parent)
+            repo = ModelHistory(data_directory() / "models", target)
+            repo.observe(version, (info.get("digests") or {}).get("model"))
+        return status
 
     def submit(self, configuration):
         configuration = dict(configuration)

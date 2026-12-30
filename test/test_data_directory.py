@@ -8,7 +8,7 @@ import pytest
 from rec_console.module.airflow.dag_config import DagConfigStore
 from rec_console.module.model.releases import ModelReleaseStore
 from rec_console.module.recall.service import RecallIndexManager
-from rec_console.module.serving.service import ServingGraphStore
+from rec_console.module.runtime.service import ServingGraphStore
 
 
 @pytest.mark.parametrize("canonical,legacy,explicit,expected", [

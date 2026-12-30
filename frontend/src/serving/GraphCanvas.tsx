@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { graphLayout } from "./graph";
 import type { GraphController } from "./useServingGraph";
 
@@ -11,12 +11,22 @@ export function GraphCanvas({
   const [zoom, setZoom] = useState(1);
   const graphViewport = useRef<HTMLDivElement>(null);
   const layout = useMemo(() => (graph ? graphLayout(graph) : null), [graph]);
+  const focus = layout?.positions.get(selected);
+  useLayoutEffect(() => {
+    const viewport = graphViewport.current;
+    if (!viewport || !focus) return;
+    viewport.scrollTo({
+      left: Math.max(0, (focus.x + 66) * zoom - viewport.clientWidth / 2),
+      top: Math.max(0, (focus.y + 26) * zoom - viewport.clientHeight / 2),
+    });
+  }, [selected, focus?.x, focus?.y, zoom]);
+
   function fitGraph() {
     if (!layout || !graphViewport.current) return;
     const viewport = graphViewport.current;
     setZoom(
       Math.max(
-        0.35,
+        0.1,
         Math.min(1, (viewport.clientWidth - 28) / layout.width, (viewport.clientHeight - 28) / layout.height),
       ),
     );
@@ -28,7 +38,7 @@ export function GraphCanvas({
         <span>在线推荐执行图</span>
         <div className="graph-tools">
           <small>{Math.round(zoom * 100)}%</small>
-          <button onClick={() => setZoom(Math.max(0.35, zoom - 0.1))}>−</button>
+          <button onClick={() => setZoom(Math.max(0.1, zoom - 0.1))}>−</button>
           <button onClick={() => setZoom(Math.min(1.8, zoom + 0.1))}>＋</button>
           <button onClick={() => setZoom(1)}>1:1</button>
           <button onClick={fitGraph}>适应窗口</button>
@@ -54,7 +64,7 @@ export function GraphCanvas({
                   return (
                     <path
                       key={`${edge.from}-${edge.to}-${index}`}
-                      className="graph-edge"
+                      className={edge.from === selected || edge.to === selected ? "graph-edge related" : "graph-edge"}
                       markerEnd="url(#arrow)"
                       d={`M ${from.x + 66} ${from.y + 52} C ${from.x + 66} ${middleY}, ${to.x + 66} ${middleY}, ${to.x + 66} ${to.y}`}
                     />
@@ -66,6 +76,8 @@ export function GraphCanvas({
                 return (
                   <button
                     key={item.name}
+                    title={item.name}
+                    aria-pressed={selected === item.name}
                     style={{ left: pos.x, top: pos.y }}
                     disabled={busy}
                     onClick={() => selectNode(item.name)}

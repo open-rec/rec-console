@@ -19,6 +19,8 @@ test("classify unbuilt, ambiguous and mismatched recall aliases independently", 
   assert.match(channelStatus({ active_indexes: ["a", "b"] }), /多个/);
   const set = { indexes: ["hot-v1"], active_indexes: ["hot-v1"], releases: [release] };
   assert.equal(channelStatus(set), "在线");
+  assert.match(channelStatus({ ...set, publication: { status: "DRIFT" } }), /不一致/);
+  assert.match(channelStatus({ ...set, publication: { status: "PENDING" } }), /待确认/);
   assert.match(integrity({ ...release, expected_documents: 10 }), /预期 10/);
   assert.match(integrity({ ...release, published: true }), /缺少/);
   assert.match(integrity({ ...release, documents: 0 }), /空索引/);
@@ -76,6 +78,9 @@ test("check the actual rank artifact and target, including bootstrap models", as
   const active = { scene: "global", version: "v1", target_type: "item", model: "lr.pth" };
   const model = { target_type: "item", path: "/models/releases/item/global/v1/lr.pth" };
   assert.ok(matchesModel("item", active, model));
+  const digests = { model: "one", feature: "two" };
+  assert.equal(matchesModel("item", { ...active, digests },
+    { ...model, digests: { model: "one", feature: "changed" } }), false);
   assert.equal(matchesModel("user", active, model), false);
   assert.equal(matchesModel("item", active, { ...model, path: model.path + ".old" }), false);
   const html = render(RuntimeStatus, {
@@ -136,4 +141,24 @@ test("expose the appropriate discovery fields for each entity", async () => {
   assert.match(item, /标题关键词.*类目.*标签.*场景/);
   assert.doesNotMatch(user, /标题关键词|类目/);
   assert.doesNotMatch(item, /用户名|城市/);
+});
+
+test("version comparison preserves false, zero, missing fields and algorithm order", async () => {
+  const { differences, VersionDiff } = await vite.ssrLoadModule("/src/shared/PublicationHistory.tsx");
+  const before = { source: { enabled: false, timeout: 0 }, order: ["hot", "new"] };
+  const after = { order: ["new", "hot"], source: { enabled: true } };
+  assert.deepEqual(differences(before, after).map((d) => d.field), ["order", "source.enabled", "source.timeout"]);
+  const html = render(VersionDiff, { before, after });
+  for (const value of ["false", "未设置", "source.timeout"]) assert.ok(html.includes(value));
+});
+
+test("a stale peer must not appear synchronized against a newer revision", async () => {
+  const { ReplicaSummary } = await vite.ssrLoadModule("/src/serving/ReplicaStatus.tsx");
+  const peer = { available: true, managed: true, synchronized: true };
+  const html = render(ReplicaSummary, { individual: true, replicas: [
+    { ...peer, desired: 3, current: 3 }, { ...peer, desired: 4, current: 4 }, { available: false }
+  ] });
+  assert.match(html, /待同步 · r3 \/ r4/);
+  assert.match(html, /已同步 · r4 \/ r4/);
+  assert.match(html, /不可达/);
 });

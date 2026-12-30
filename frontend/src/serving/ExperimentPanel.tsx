@@ -32,8 +32,7 @@ export function ExperimentPanel({
           className="experiment-create"
           onSubmit={async (event) => {
             event.preventDefault();
-            if (experimentNameValid && !busy && (await createExperiment(newExperiment.trim())))
-              setNewExperiment("");
+            if (experimentNameValid && !busy && (await createExperiment(newExperiment.trim()))) setNewExperiment("");
           }}
         >
           <label>
@@ -53,11 +52,7 @@ export function ExperimentPanel({
         <div className="experiment-list">
           {Object.values(experiments).map((item) => (
             <article key={item.experiment} className={experiment === item.experiment ? "selected" : ""}>
-              <button
-                className="experiment-select"
-                disabled={busy}
-                onClick={() => switchExperiment(item.experiment)}
-              >
+              <button className="experiment-select" disabled={busy} onClick={() => switchExperiment(item.experiment)}>
                 <strong>{item.experiment}</strong>
                 <small>{item.version || "draft"}</small>
                 <i className={item.enabled ? "enabled" : "disabled"}>
@@ -73,11 +68,7 @@ export function ExperimentPanel({
                   >
                     {item.enabled ? "关闭" : item.version === "draft" ? "请先发布" : "启用"}
                   </button>
-                  <button
-                    className="danger"
-                    disabled={busy}
-                    onClick={() => void deleteExperiment(item.experiment)}
-                  >
+                  <button className="danger" disabled={busy} onClick={() => void deleteExperiment(item.experiment)}>
                     删除
                   </button>
                 </div>
@@ -97,7 +88,7 @@ export function ExperimentPanel({
             </select>
           </label>
           <span>
-            请求携带 <code>params.ab={experiment}</code> 将自动命中该方案；未启用时回退 default。
+            手动指定 <code>params.ab={experiment}</code> 前请先通过路由接口完成预热。在线实验会在启动时验证方案。
           </span>
         </div>
       </section>

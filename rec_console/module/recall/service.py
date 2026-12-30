@@ -1,14 +1,15 @@
 """Elasticsearch recall-index lifecycle management."""
 
-import os
 import re
 from datetime import datetime, timezone
 
-from elasticsearch import Elasticsearch
-
 from rec_console.config import data_directory
-from rec_console.config.workflows import CATALOG
-from rec_console.infrastructure.release_lock import release_lock
+from rec_console.config.settings import setting
+from rec_console.infrastructure.client.elasticsearch import connect
+from rec_console.infrastructure.lock.release import release_lock
+from rec_console.module.catalog.workflows import CATALOG
+from rec_console.module.recall.repository import AliasHistory
+from rec_console.module.runtime.repository import PendingConflict
 
 RECALL_ALGORITHMS = tuple(CATALOG["indexes"])
 I2I_ALGORITHMS = ("item-cf-i2i", "content-i2i")
@@ -61,10 +62,16 @@ class RecallIndexManager:
         ):
             return self._prepare(algorithm, business_date, revision)
 
+    def _history(self, alias):
+        return AliasHistory(self.data_root, alias)
+
     def _prepare(self, algorithm, business_date, revision="r001"):
         index = self.index_name(algorithm, business_date, revision)
         alias = self.alias_name(algorithm)
         active = self._alias_indexes(alias)
+        history = self._history(alias)
+        if history.sql:
+            history.reconcile(active)
         if self.client.indices.exists(index=index):
             if index in active or index in self._published(algorithm):
                 return {
@@ -113,7 +120,7 @@ class RecallIndexManager:
             raise ValueError("recall index does not exist: %s" % index)
         actual = self._validate_documents(index, expected_documents)
         alias = self.alias_name(algorithm)
-        previous = self._switch_alias(alias, index)
+        previous = self._switch_alias(alias, index, "activate")
         deleted = self._cleanup(algorithm, index, max_index_versions, previous)
         return {"index": index, "alias": alias, "documents": actual,
                 "previous_indexes": previous, "deleted_indexes": deleted}
@@ -129,11 +136,17 @@ class RecallIndexManager:
         indexes = self._published(algorithm)
         alias = self.alias_name(algorithm)
         active = self._alias_indexes(alias)
+        history = self._history(alias)
+        recovered = history.reconcile(active) if history.sql else None
+        if (recovered and recovered["operation"] == "rollback"
+                and target_index in (None, recovered["version"])):
+            return dict(index=active[0], alias=alias,
+                        previous_indexes=recovered["previous_indexes"])
         target = target_index or self._rollback_target(indexes, active)
         if target not in indexes:
             raise ValueError("rollback target is not retained: %s" % target)
         self._validate_release(target)
-        previous = self._switch_alias(alias, target)
+        previous = self._switch_alias(alias, target, "rollback")
         return {"index": target, "alias": alias, "previous_indexes": previous}
 
     def switch(self, algorithm, target_index):
@@ -151,13 +164,29 @@ class RecallIndexManager:
                 "switch target is not retained: %s" % target_index)
         alias = self.alias_name(algorithm)
         self._validate_release(target_index)
-        previous = self._switch_alias(alias, target_index)
+        previous = self._switch_alias(alias, target_index, "switch")
         return {
             "index": target_index,
             "alias": alias,
             "previous_indexes": previous}
 
     def list_indexes(self, algorithm):
+        alias = self.alias_name(algorithm)
+        history = self._history(alias)
+        if not history.sql:
+            return self._listing(algorithm)
+        with release_lock(self.data_root / "recall" / (alias + ".lock")):
+            data = self._listing(algorithm)
+            active = data["active_indexes"]
+            if len(active) == 1 and (history.pending() or {}).get(
+                    "version") == active[0]:
+                history.reconcile(active)
+            history.inspect(active, data["releases"])
+            data["publication"] = history.status(
+                active[0] if len(active) == 1 else None)
+            return data
+
+    def _listing(self, algorithm):
         indexes = self._indexes(algorithm)
         alias = self.alias_name(algorithm)
         active = self._alias_indexes(alias)
@@ -184,8 +213,13 @@ class RecallIndexManager:
     def _rollback_target(indexes, active):
         return next((i for i in indexes if i not in active), None)
 
-    def _switch_alias(self, alias, index):
+    def _switch_alias(self, alias, index, action):
         old_indexes = self._alias_indexes(alias)
+        history = self._history(alias)
+        if history.sql:
+            recovered = history.reconcile(old_indexes)
+            if recovered and recovered["version"] == index:
+                return recovered["previous_indexes"]
         actions = [{"remove": {"index": old, "alias": alias}}
                    for old in old_indexes]
         # The retained marker and serving alias change in one ES transaction.
@@ -207,7 +241,17 @@ class RecallIndexManager:
             actions.append(
                 {"add": {"index": retained, "alias": alias + "-published"}})
         actions.append({"add": {"index": index, "alias": alias}})
+        if history.sql:
+            target = dict(version=index, alias=alias,
+                          previous_indexes=old_indexes,
+                          metadata=self._release_metadata(index))
+            history.begin(action, target)
         self.client.indices.update_aliases(actions=actions)
+        if history.sql:
+            actual = self._alias_indexes(alias)
+            history.reconcile(actual)
+            if actual != [index]:
+                raise PendingConflict("索引别名未确认")
         return old_indexes
 
     def _cleanup(self, algorithm, active_index, maximum, previous):
@@ -296,12 +340,11 @@ class RecallIndexManager:
     @staticmethod
     def _mapping(algorithm):
         if algorithm == "query-title-emb":
-            dimensions = int(os.getenv("EMBEDDING_DIMENSIONS", "1024"))
+            dimensions = int(setting("EMBEDDING_DIMENSIONS"))
             if dimensions <= 0:
                 raise ValueError("EMBEDDING_DIMENSIONS must be positive")
             return {"_meta": {"openrec_release": {
-                "embedding_model": os.getenv(
-                    "EMBEDDING_MODEL", "Qwen/Qwen3-Embedding-0.6B"),
+                "embedding_model": setting("EMBEDDING_MODEL"),
                 "embedding_dimensions": dimensions}}, "properties": {
                     "id": {"type": "keyword"},
                     "vector": {"type": "dense_vector", "dims": dimensions,
@@ -333,13 +376,4 @@ class RecallIndexManager:
 
 
 def create_manager():
-    verify = os.environ.get("ES_VERIFY_CERTS", "false").lower() == "true"
-    client = Elasticsearch(
-        [os.environ.get("ES_HOST", "https://elasticsearch:9200")],
-        basic_auth=(
-            os.environ.get("ES_USER", "elastic"),
-            os.environ.get("ES_PASSWORD", "openrec-es-password"),
-        ),
-        verify_certs=verify,
-    )
-    return RecallIndexManager(client)
+    return RecallIndexManager(connect())

@@ -227,7 +227,7 @@ def test_rollback_waits_for_publication_before_selecting_previous(tmp_path):
 
 def test_atomic_write_failure_preserves_current_and_removes_temporary(tmp_path, monkeypatch):
     import pytest
-    import rec_console.module.model.releases as module
+    import rec_console.infrastructure.files as module
 
     path = tmp_path / "current.json"
     path.write_text('{"version": "old"}')
@@ -320,3 +320,87 @@ def test_missing_activation_acknowledgement_preserves_intent(tmp_path):
         assert store.list("global")["active_version"] == "v1"
         assert [call.kwargs["timeout"] for call in send.call_args_list] == [60, 10]
         assert json.loads(send.call_args_list[0].args[0].data)["model"] == expected
+
+
+def test_unknown_commit_retains_intent_until_both_artifacts_match(tmp_path, monkeypatch):
+    import pytest
+    from rec_console.infrastructure.client import rank_engine as releases
+
+    artifact(tmp_path, "home", "v1")
+    store = ModelReleaseStore(tmp_path, tmp_path / "data")
+    sent = {}
+    live = {}
+
+    def request(url, **kwargs):
+        if url.endswith("/load"):
+            sent.update(kwargs["payload"])
+            return {"status": "fail", "code": 1008, "message": "PUBLICATION_UNKNOWN"}
+        return {"status": "success", "data": live}
+
+    monkeypatch.setattr(releases, "request_json", request)
+    with pytest.raises(RuntimeError, match="reconciliation"):
+        store.publish("home", "v1")
+    assert sent["target_type"] == "item"
+    live.update(target_type="item", path=sent["model"], runtime_revision=7)
+    assert store.list("global")["pending"]
+    for field in ("model", "feature"):
+        live["digests"] = {**sent["expected_digests"], field: "0" * 64}
+        assert store.list("global")["pending"]
+    live["digests"] = sent["expected_digests"]
+    restarted = ModelReleaseStore(tmp_path, tmp_path / "data")
+    assert restarted.list("global")["active"]["runtime_revision"] == 7
+    assert restarted.list("global")["pending"] is None
+
+
+def test_accepted_revision_must_match_and_retries_are_idempotent(tmp_path, monkeypatch):
+    import pytest
+    from rec_console.infrastructure.client import rank_engine as releases
+
+    artifact(tmp_path, "home", "v1")
+    store = ModelReleaseStore(tmp_path, tmp_path / "data")
+    live = {}
+
+    def request(url, **kwargs):
+        if url.endswith("/load"):
+            payload = kwargs["payload"]
+            live.update(path=payload["model"], target_type="item", digests=payload["expected_digests"])
+            return {"status": "success", "data": {**live, "runtime_revision": 4}}
+        return {"status": "success", "data": live}
+
+    monkeypatch.setattr(releases, "request_json", request)
+    live["runtime_revision"] = 2
+    with pytest.raises(RuntimeError, match="pending"):
+        store.publish("home", "v1")
+    assert store.list("global")["pending"]["runtime_revision"] == 4
+    live["runtime_revision"] = 4
+    assert store.list("global")["active_version"] == "v1"
+    assert store.publish("home", "v1")["active_version"] == "v1"
+    assert len(list((store.data_root / "item/history").glob("*.json"))) == 1
+
+
+def test_definitive_rejection_does_not_leave_pending_activation(tmp_path, monkeypatch):
+    import pytest
+    from rec_console.infrastructure.client import rank_engine as releases
+
+    artifact(tmp_path, "home", "v1")
+    store = ModelReleaseStore(tmp_path, tmp_path / "data")
+    for code in (1003, 1006, 1007):
+        monkeypatch.setattr(releases, "request_json", lambda *a, **k: {
+            "status": "fail", "code": code, "message": "rejected",
+        })
+        with pytest.raises(releases.ActivationRejected):
+            store.publish("home", "v1")
+        assert store.list("global")["pending"] is None
+
+
+def test_sql_metadata_keeps_manifests_on_the_artifact_volume(database):
+    artifacts = database / "volume"
+    data = database
+    for version in ("a", "b"):
+        artifact(artifacts, "home", version)
+    store = FakeStore(artifacts, data)
+    store.publish("home", "a")
+    store.publish("home", "b")
+    assert store.rollback("global")["active_version"] == "a"
+    assert store._repo("item").sql
+    assert not (store.data_root / "item/current.json").exists()

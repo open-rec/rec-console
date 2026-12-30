@@ -1,3 +1,4 @@
+import { PublicationHistory } from "../shared/PublicationHistory";
 import { useState } from "react";
 import { RuntimeStatus, matchesModel } from "./RuntimeStatus";
 import { VersionComparison, releaseKey } from "./VersionComparison";
@@ -24,6 +25,7 @@ export function DeploymentPanel({ target, runtime, releases, busy, deploy, copy 
   return (
     <>
       <RuntimeStatus target={target} runtime={runtime} releases={releases} />
+      <PublicationHistory key={target + releases?.active?.version} kind="model" resource={target} label="模型部署记录" />
       <section className="panel model-releases">
         <div className="panel-title">
           <span>已训练版本</span>
@@ -96,9 +98,7 @@ export function DeploymentPanel({ target, runtime, releases, busy, deploy, copy 
                       !runtime ||
                       active ||
                       !release.gate?.passed ||
-                      (!!releases?.pending &&
-                        (release.scene !== releases.pending.scene ||
-                          release.version !== releases.pending.version))
+                      !!releases?.pending
                     }
                     onClick={() => void deploy(release)}
                   >

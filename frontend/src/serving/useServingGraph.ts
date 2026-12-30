@@ -3,13 +3,25 @@ import { errorMessage } from "../shared/api";
 import { useConfirm } from "../shared/ConfirmDialog";
 import { serving, type Snapshot, type ExperimentRuntime } from "./client";
 import { assembleGraph, operationPreset, patchNode } from "./draft";
-import type { GraphNode, ServingGraph } from "./graph";
+import type { GraphEdge, GraphNode, ServingGraph } from "./graph";
 
-export function useServingGraph() {
+import {
+  addChannel,
+  removeChannel,
+  changeLink,
+  bindChannelChange,
+  type Catalog,
+  type NewChannel,
+  type Target,
+} from "./topology";
+
+export function useServingGraph(target: Target) {
+  const [catalog, setCatalog] = useState<Catalog>();
   const confirm = useConfirm();
   const [experiment, setExperiment] = useState("default");
   const [experiments, setExperiments] = useState<Record<string, ExperimentRuntime>>({});
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [baseline, setBaseline] = useState<ServingGraph>();
   const [selected, setSelected] = useState("");
   const [content, setContent] = useState("{}");
   const [error, setError] = useState("");
@@ -34,10 +46,15 @@ export function useServingGraph() {
       setLoading(true);
       setError("");
       try {
-        const result = await serving.read(experiment, controller.signal);
+        const [result, components] = await Promise.all([
+          serving.read(target, experiment, controller.signal),
+          serving.catalog(target, controller.signal),
+        ]);
         if (controller.signal.aborted) return;
+        setCatalog(components);
         const nodes = result.graph.nodes;
         select(nodes.find((item) => item.name === preferred) ?? nodes[0]);
+        setBaseline(result.graph);
         setSnapshot(result);
         if (result.experiments) setExperiments(result.experiments);
       } catch (reason) {
@@ -49,7 +66,7 @@ export function useServingGraph() {
         if (!controller.signal.aborted) setLoading(false);
       }
     },
-    [experiment],
+    [experiment, target],
   );
   useEffect(() => {
     void load();
@@ -66,19 +83,94 @@ export function useServingGraph() {
     setExperiment(name);
   }
 
+  function draft() {
+    if (!graph) throw new Error("运行图未加载");
+    return bindChannelChange(graph, assembleGraph(graph, selected, content), selected);
+  }
+
+  function edit(change: (current: ServingGraph, catalog: Catalog) => ServingGraph, focus: string, note: string) {
+    if (!snapshot || !catalog) return false;
+    try {
+      const next = change(draft(), catalog);
+      setSnapshot({ ...snapshot, graph: next });
+      select(next.nodes.find((n) => n.name === focus));
+      setMessage(note);
+      return true;
+    } catch (reason) {
+      setMessage("");
+      setError(errorMessage(reason));
+      return false;
+    }
+  }
+
+  function addNode(source: GraphNode, input: NewChannel, copy: boolean) {
+    return edit(
+      (current, catalog) =>
+        addChannel(current, catalog, copy ? current.nodes.find((n) => n.name === source.name)! : source, input, copy),
+      input.name,
+      "已添加召回节点并同步合并及权重配置，发布前请检查召回表和策略。",
+    );
+  }
+
+  async function removeNode() {
+    if (
+      !node ||
+      !(await confirm({
+        action: "移除节点",
+        target: node.name,
+        description: "同时清理关联连线、召回通道、融合权重和运营配额。发布前可重新读取运行图撤销。",
+        danger: true,
+      }))
+    )
+      return;
+    edit(
+      (current, catalog) =>
+        removeChannel(
+          current,
+          catalog,
+          current.nodes.find((n) => n.name === node.name)!,
+        ),
+      "combine",
+      "已从草稿移除节点和通道引用",
+    );
+  }
+
+  function toggleEdge(edge: GraphEdge, existing: boolean) {
+    edit(
+      (current, catalog) => changeLink(current, catalog, edge, existing),
+      selected,
+      existing ? "已移除可选依赖" : "已添加兼容依赖",
+    );
+  }
+
+  function selectNode(name: string) {
+    if (!snapshot || name === selected) return;
+    try {
+      const next = draft();
+      setSnapshot({ ...snapshot, graph: next });
+      select(next.nodes.find((n) => n.name === name));
+      setMessage("");
+    } catch (reason) {
+      setError(errorMessage(reason));
+    }
+  }
+
   function updateNode(patch: Partial<GraphNode>) {
+    setMessage("");
     if (snapshot) setSnapshot({ ...snapshot, graph: patchNode(snapshot.graph, selected, patch) });
   }
 
   function applyContent(rule?: string) {
     try {
       const next = rule ? operationPreset(content, rule) : JSON.parse(content);
-      updateNode({ content: next });
+      if (!snapshot) return;
+      const patched = patchNode(snapshot.graph, selected, { content: next });
+      setSnapshot({ ...snapshot, graph: bindChannelChange(snapshot.graph, patched, selected) });
       if (rule) setContent(JSON.stringify(next, null, 2));
       setMessage(rule ? `operation 策略已切换为 ${rule}` : `${selected} 节点配置已暂存`);
       setError("");
     } catch (reason) {
-      setError(`节点 content 不是合法 JSON：${reason}`);
+      setError(errorMessage(reason));
     }
   }
 
@@ -93,6 +185,7 @@ export function useServingGraph() {
       setMessage(result);
       return true;
     } catch (reason) {
+      setMessage("");
       setError(errorMessage(reason));
       return false;
     } finally {
@@ -100,31 +193,42 @@ export function useServingGraph() {
     }
   }
 
-  async function publish() {
-    if (!graph) return;
-    let assembled: ServingGraph;
+  async function validate() {
+    setError("");
+    setMessage("");
+    setSaving(true);
     try {
-      assembled = assembleGraph(graph, selected, content);
+      const assembled = draft();
+      const report = await serving.validate(target, assembled);
+      setMessage(`服务端编译通过 · ${report.nodes} 个节点 · ${report.edges} 条连线 · 尚未发布`);
+      return assembled;
     } catch (reason) {
-      setError(
-        reason instanceof SyntaxError ? `节点 content 不是合法 JSON：${reason.message}` : errorMessage(reason),
-      );
-      return;
+      setError(errorMessage(reason));
+    } finally {
+      setSaving(false);
     }
-    const enabled = experiments[experiment]?.enabled;
+  }
+
+  async function publish(trigger: HTMLButtonElement) {
+    const assembled = await validate();
+    if (!assembled) return;
+    const enabled = experiment === "default" || experiments[experiment]?.enabled;
     if (
       !(await confirm({
         action: "发布方案",
         target: experiment,
         description: enabled
-          ? "完整运行图将立即接收该方案的在线流量。"
-          : "将保存完整运行图，启用方案后开始接收流量。",
+          ? "验证通过后，已配置的路由将使用这张完整运行图。"
+          : "将保存完整运行图。启用后可用于在线实验或手动路由。",
       }))
-    )
+    ) {
+      // Server-side validation temporarily disables the trigger before the dialog opens.
+      trigger.focus({ preventScroll: true });
       return;
+    }
     await execute(async () => {
-      const result = await serving.publish(experiment, assembled);
-      return `Serving Graph ${result.version} 已发布到方案 ${experiment}${enabled ? "并生效" : "，启用后开始接收流量"}`;
+      const result = await serving.publish(target, experiment, assembled, snapshot?.checksum);
+      return `Serving Graph ${result.version} 已发布到方案 ${experiment}${enabled ? "并生效" : "，启用后可配置流量"}`;
     });
   }
 
@@ -139,7 +243,7 @@ export function useServingGraph() {
     )
       return;
     await execute(async () => {
-      await serving.rollback(experiment, version);
+      await serving.rollback(target, experiment, version, snapshot?.checksum);
       return `方案 ${experiment} 已回滚到 ${version}`;
     });
   }
@@ -156,7 +260,9 @@ export function useServingGraph() {
       !(await confirm({
         action: enabled ? "启用方案" : "关闭方案",
         target: name,
-        description: enabled ? "匹配该方案的请求将进入已发布的运行图。" : "匹配该方案的请求将回退到 default。",
+        description: enabled
+          ? "启用后可用于在线实验。手动路由需要单独预热。"
+          : "匹配该方案的请求将使用当前的回退方案。",
         danger: !enabled,
       }))
     )
@@ -190,11 +296,15 @@ export function useServingGraph() {
     experiment,
     experiments,
     snapshot,
+    baseline: snapshot ? baseline : undefined,
     selected,
     graph,
     node,
     content,
-    setContent,
+    setContent: (next: string) => {
+      setContent(next);
+      setMessage("");
+    },
     error,
     message,
     busy: saving || loading,
@@ -203,7 +313,12 @@ export function useServingGraph() {
     createExperiment,
     setExperimentEnabled,
     deleteExperiment,
-    selectNode: (name: string) => select(graph?.nodes.find((item) => item.name === name)),
+    catalog,
+    selectNode,
+    addNode,
+    removeNode,
+    toggleEdge,
+    validate,
     updateNode,
     applyContent,
     publish,

@@ -4,7 +4,7 @@ from datetime import date
 
 from fastapi import APIRouter, HTTPException
 
-from rec_console.module.analytics.client import AnalyticsClient
+from rec_console.infrastructure.client.analytics import AnalyticsClient
 
 router = APIRouter()
 

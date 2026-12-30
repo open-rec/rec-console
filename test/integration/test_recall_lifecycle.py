@@ -11,7 +11,7 @@ from rec_console.module.recall.service import RecallIndexManager
 
 @pytest.mark.skipif(not os.getenv("OPENREC_TEST_ES_URL"), reason="requires Elasticsearch")
 @pytest.mark.parametrize("algorithm", ["hot", "new"])
-def test_publication_rollback_and_retention_with_real_elasticsearch(tmp_path, algorithm):
+def test_publication_rollback_and_retention_with_real_elasticsearch(database, algorithm):
     client = Elasticsearch(
         os.environ["OPENREC_TEST_ES_URL"],
         basic_auth=(os.getenv("OPENREC_TEST_ES_USER", "elastic"),
@@ -19,7 +19,7 @@ def test_publication_rollback_and_retention_with_real_elasticsearch(tmp_path, al
         verify_certs=False,
     )
     prefix = "openrec-audit-" + uuid.uuid4().hex
-    manager = RecallIndexManager(client, prefix=prefix, data_root=tmp_path)
+    manager = RecallIndexManager(client, prefix=prefix, data_root=database)
     created = []
 
     def prepare(day, write=True):
@@ -59,6 +59,12 @@ def test_publication_rollback_and_retention_with_real_elasticsearch(tmp_path, al
         assert client.indices.exists(index=staging)
         assert not client.indices.exists(index=second)
         assert manager.rollback(algorithm)["index"] == first
+        from rec_console.module.runtime.queries import publications
+        state = publications("recall", manager.alias_name(algorithm), 20)
+        assert state["current"]["version"] == first
+        assert state["pending"] is None
+        assert [x["action"] for x in state["history"]] == [
+            "rollback", "activate", "rollback", "activate", "activate"]
         if algorithm == "new":
             assert live not in manager.list_indexes(algorithm)["indexes"]
             assert client.get(index=live, id="one")["_source"]["enabled"] is False

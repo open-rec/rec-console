@@ -10,7 +10,7 @@ import pytest
 from rec_console.main import app
 from rec_console.module.entities import router as entities
 from rec_console.module.monitor import router as monitor
-from rec_console.module.serving.service import RecServerClient, RecServerError
+from rec_console.module.runtime.service import RecServerClient, RecServerError
 
 
 def get(path, query=b""):
@@ -204,3 +204,44 @@ def test_invalid_experiment_fails_before_contacting_rec_server(monkeypatch):
     status, body = get("/api/serving-graph", b"experiment=invalid-name")
     assert status == 400
     assert "experiment name" in body["detail"]
+
+
+def test_catalog_and_history_are_scoped_to_the_deployment(database, monkeypatch):
+    from rec_console.module.runtime.repository import Releases
+
+    monkeypatch.setenv("OPENREC_MODE", "standalone")
+    assert get("/api/catalog/algorithm")[0] == 404
+    assert get("/api/runtime/model", b"resource=item")[0] == 404
+    assert get("/api/runtime/graph", b"resource=default&limit=101")[0] == 422
+    repo = Releases("graph", "default", database)
+    repo.accept(dict(version="bootstrap", graph={"private": "configuration"}))
+    repo.begin("publish", dict(version="next", graph={"private": "draft"}))
+    status, summary = get("/api/runtime/graph", b"resource=default")
+    assert status == 200
+    assert summary["pending"]["version"] == "next"
+    assert summary["current"]["version"] == "bootstrap"
+    assert "private" not in json.dumps(summary)
+    assert "private" not in json.dumps(get("/api/catalog/graph"))
+    monkeypatch.setenv("OPENREC_MODE", "cluster")
+    for _ in range(2):
+        status, workflows = get("/api/catalog/workflow")
+        assert status == 200 and len(workflows["versions"]) == 6
+    assert get("/api/catalog/unknown")[0] == 404
+
+
+def test_sync_distinguishes_unreachable_and_lagging_replicas(monkeypatch):
+    monkeypatch.setenv("OPENREC_FACT_REPLICAS", "http://a,http://b,http://a/")
+
+    def probe(self, method, path):
+        assert method == "GET" and path == "/internal/serving-graph/sync"
+        if self.base_url.endswith("b"):
+            raise RecServerError("private error")
+        return dict(managed=True, synchronized=False, desired=2, current=1, token="private")
+
+    monkeypatch.setattr(RecServerClient, "_request", probe)
+    status, data = get("/api/runtime/sync")
+    assert status == 200 and data["individual"]
+    first, second = data["replicas"]
+    assert first["available"] and first["current"] == 1 and first["desired"] == 2
+    assert second == {"available": False}
+    assert "private" not in str(data)
